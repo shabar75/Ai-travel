@@ -14,10 +14,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { TripPlanView } from '@/components/ui/trip-plan-view';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { CalendarIcon, CheckCircle, Loader2, MapPin, Plane, Calendar as CalendarIcon2, Clock, Briefcase, User, Users, Heart } from 'lucide-react';
+import { CalendarIcon, CheckCircle, Loader2, MapPin, Plane, Calendar as CalendarIcon2, Clock, Briefcase, User, Users, Heart, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, addDays, isAfter, isBefore, isEqual } from 'date-fns';
 import { TripPlan, Activity } from '@/shared/schema';
+import { v4 as uuidv4 } from 'uuid';
+
+interface MeetingDetails {
+  id: string;
+  time: string;
+  duration: number;
+  attendees: number;
+}
 
 interface TripPlanFormData {
   destination: string;
@@ -30,11 +38,7 @@ interface TripPlanFormData {
     type: 'leisure' | 'business' | 'family' | 'adventure';
     interests: string[];
   };
-  meetingDetails?: {
-    time: string;
-    duration: number;
-    attendees: number;
-  };
+  meetingDetails?: MeetingDetails[];
 }
 
 export function TripPlanningWorkflow() {
@@ -90,24 +94,14 @@ export function TripPlanningWorkflow() {
       preferences: {
         ...formData.preferences,
         type
-      }
+      },
+      meetingDetails: type === 'business' ? [{
+        id: uuidv4(),
+        time: '09:00',
+        duration: 60,
+        attendees: 2
+      }] : undefined
     });
-    
-    // If business trip is selected, initialize meeting details
-    if (type === 'business' && !formData.meetingDetails) {
-      setFormData({
-        ...formData,
-        preferences: {
-          ...formData.preferences,
-          type
-        },
-        meetingDetails: {
-          time: '09:00',
-          duration: 60,
-          attendees: 2
-        }
-      });
-    }
   };
   
   // Function to handle interests selection
@@ -115,7 +109,6 @@ export function TripPlanningWorkflow() {
     const currentInterests = [...formData.preferences.interests];
     
     if (currentInterests.includes(interest)) {
-      // Remove interest if already selected
       setFormData({
         ...formData,
         preferences: {
@@ -124,7 +117,6 @@ export function TripPlanningWorkflow() {
         }
       });
     } else {
-      // Add interest if not already selected
       setFormData({
         ...formData,
         preferences: {
@@ -136,15 +128,42 @@ export function TripPlanningWorkflow() {
   };
   
   // Function to handle meeting details changes
-  const handleMeetingDetailsChange = (field: 'time' | 'duration' | 'attendees', value: string | number) => {
+  const handleMeetingDetailsChange = (id: string, field: 'time' | 'duration' | 'attendees', value: string | number) => {
     if (!formData.meetingDetails) return;
     
     setFormData({
       ...formData,
-      meetingDetails: {
+      meetingDetails: formData.meetingDetails.map(meeting =>
+        meeting.id === id ? { ...meeting, [field]: value } : meeting
+      )
+    });
+  };
+  
+  // Function to add a new meeting
+  const handleAddMeeting = () => {
+    if (!formData.meetingDetails) return;
+    
+    setFormData({
+      ...formData,
+      meetingDetails: [
         ...formData.meetingDetails,
-        [field]: value
-      }
+        {
+          id: uuidv4(),
+          time: '09:00',
+          duration: 60,
+          attendees: 2
+        }
+      ]
+    });
+  };
+  
+  // Function to remove a meeting
+  const handleRemoveMeeting = (id: string) => {
+    if (!formData.meetingDetails || formData.meetingDetails.length <= 1) return;
+    
+    setFormData({
+      ...formData,
+      meetingDetails: formData.meetingDetails.filter(meeting => meeting.id !== id)
     });
   };
   
@@ -207,7 +226,6 @@ export function TripPlanningWorkflow() {
 
   // Function to handle activity booking
   const handleBookActivity = (activity: Activity) => {
-    // In a real app, this would redirect to a booking page or open a booking modal
     toast({
       title: 'Booking initiated',
       description: `You're about to book "${activity.title}" - This feature is coming soon!`,
@@ -226,7 +244,6 @@ export function TripPlanningWorkflow() {
   
   // Function to go to next step
   const goToNextStep = () => {
-    // Validate current step
     if (currentStep === 1) {
       if (!formData.destination) {
         toast({
@@ -470,47 +487,72 @@ export function TripPlanningWorkflow() {
             
             {formData.preferences.type === 'business' && formData.meetingDetails && (
               <div className="space-y-3 border rounded-md p-3 bg-muted/20">
-                <Label className="font-medium">Meeting Details</Label>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="meetingTime" className="text-xs">Meeting Time</Label>
-                    <Input
-                      type="time"
-                      id="meetingTime"
-                      value={formData.meetingDetails.time}
-                      onChange={(e) => handleMeetingDetailsChange('time', e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="duration" className="text-xs">Duration (min)</Label>
-                    <Select
-                      value={formData.meetingDetails.duration.toString()}
-                      onValueChange={(val) => handleMeetingDetailsChange('duration', parseInt(val))}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Duration" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="30">30 minutes</SelectItem>
-                        <SelectItem value="60">60 minutes</SelectItem>
-                        <SelectItem value="90">90 minutes</SelectItem>
-                        <SelectItem value="120">2 hours</SelectItem>
-                        <SelectItem value="180">3 hours</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="attendees" className="text-xs">Number of Attendees</Label>
-                    <Input
-                      type="number"
-                      id="attendees"
-                      min={1}
-                      max={50}
-                      value={formData.meetingDetails.attendees}
-                      onChange={(e) => handleMeetingDetailsChange('attendees', parseInt(e.target.value))}
-                    />
-                  </div>
+                <div className="flex justify-between items-center">
+                  <Label className="font-medium">Meeting Details</Label>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAddMeeting}
+                  >
+                    Add Meeting
+                  </Button>
                 </div>
+                {formData.meetingDetails.map((meeting, index) => (
+                  <div key={meeting.id} className="space-y-3 pt-2 border-t first:border-t-0">
+                    <div className="flex justify-between items-center">
+                      <Label className="text-sm font-medium">Meeting {index + 1}</Label>
+                      {formData.meetingDetails!.length > 1 && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveMeeting(meeting.id)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label htmlFor={`meetingTime-${meeting.id}`} className="text-xs">Meeting Time</Label>
+                        <Input
+                          type="time"
+                          id={`meetingTime-${meeting.id}`}
+                          value={meeting.time}
+                          onChange={(e) => handleMeetingDetailsChange(meeting.id, 'time', e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`duration-${meeting.id}`} className="text-xs">Duration (min)</Label>
+                        <Select
+                          value={meeting.duration.toString()}
+                          onValueChange={(val) => handleMeetingDetailsChange(meeting.id, 'duration', parseInt(val))}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Duration" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="30">30 minutes</SelectItem>
+                            <SelectItem value="60">60 minutes</SelectItem>
+                            <SelectItem value="90">90 minutes</SelectItem>
+                            <SelectItem value="120">2 hours</SelectItem>
+                            <SelectItem value="180">3 hours</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`attendees-${meeting.id}`} className="text-xs">Number of Attendees</Label>
+                        <Input
+                          type="number"
+                          id={`attendees-${meeting.id}`}
+                          min={1}
+                          max={50}
+                          value={meeting.attendees}
+                          onChange={(e) => handleMeetingDetailsChange(meeting.id, 'attendees', parseInt(e.target.value))}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
             
