@@ -22,6 +22,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 interface MeetingDetails {
   id: string;
+  date?: string; // Added date field for meetings
   time: string;
   duration: number;
   attendees: number;
@@ -29,6 +30,7 @@ interface MeetingDetails {
 
 interface TripPlanFormData {
   destination: string;
+  travelPrompt: string; // New field for landing and hotel preference
   dates: {
     start: Date | undefined;
     end: Date | undefined;
@@ -45,6 +47,7 @@ export function TripPlanningWorkflow() {
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [formData, setFormData] = useState<TripPlanFormData>({
     destination: '',
+    travelPrompt: '',
     dates: {
       start: undefined,
       end: undefined,
@@ -56,54 +59,64 @@ export function TripPlanningWorkflow() {
     },
   });
   const [tripPlan, setTripPlan] = useState<TripPlan | null>(null);
-  
+
   // Function to handle destination selection
   const handleDestinationSelect = (destination: string) => {
     setFormData({
       ...formData,
-      destination
+      destination,
     });
   };
-  
+
+  // Function to handle travel prompt input
+  const handleTravelPromptChange = (travelPrompt: string) => {
+    if (travelPrompt.length <= 50) {
+      setFormData({
+        ...formData,
+        travelPrompt,
+      });
+    }
+  };
+
   // Function to handle date selection
   const handleDateSelect = (date: Date | undefined, type: 'start' | 'end') => {
     setFormData({
       ...formData,
       dates: {
         ...formData.dates,
-        [type]: date
-      }
+        [type]: date,
+      },
     });
   };
-  
+
   // Function to handle pace selection
   const handlePaceChange = (pace: 'relaxed' | 'moderate' | 'intensive') => {
     setFormData({
       ...formData,
       preferences: {
         ...formData.preferences,
-        pace
-      }
+        pace,
+      },
     });
   };
-  
+
   // Function to handle trip type selection
   const handleTripTypeChange = (type: 'leisure' | 'business' | 'family' | 'adventure') => {
     setFormData({
       ...formData,
       preferences: {
         ...formData.preferences,
-        type
+        type,
       },
       meetingDetails: type === 'business' ? [{
         id: uuidv4(),
         time: '09:00',
         duration: 60,
-        attendees: 2
-      }] : undefined
+        attendees: 2,
+      }] : undefined,
     });
   };
-  
+
   // Function to handle interests selection
   const handleInterestToggle = (interest: string) => {
     const currentInterests = [...formData.preferences.interests];
@@ -113,36 +126,36 @@ export function TripPlanningWorkflow() {
         ...formData,
         preferences: {
           ...formData.preferences,
-          interests: currentInterests.filter(i => i !== interest)
-        }
+          interests: currentInterests.filter(i => i !== interest),
+        },
       });
     } else {
       setFormData({
         ...formData,
         preferences: {
           ...formData.preferences,
-          interests: [...currentInterests, interest]
-        }
+          interests: [...currentInterests, interest],
+        },
       });
     }
   };
-  
+
   // Function to handle meeting details changes
-  const handleMeetingDetailsChange = (id: string, field: 'time' | 'duration' | 'attendees', value: string | number) => {
+  const handleMeetingDetailsChange = (id: string, field: 'date' | 'time' | 'duration' | 'attendees', value: string | number) => {
     if (!formData.meetingDetails) return;
-    
+
     setFormData({
       ...formData,
       meetingDetails: formData.meetingDetails.map(meeting =>
         meeting.id === id ? { ...meeting, [field]: value } : meeting
-      )
+      ),
     });
   };
-  
+
   // Function to add a new meeting
   const handleAddMeeting = () => {
     if (!formData.meetingDetails) return;
-    
+
     setFormData({
       ...formData,
       meetingDetails: [
@@ -151,22 +164,22 @@ export function TripPlanningWorkflow() {
           id: uuidv4(),
           time: '09:00',
           duration: 60,
-          attendees: 2
-        }
-      ]
+          attendees: 2,
+        },
+      ],
     });
   };
-  
+
   // Function to remove a meeting
   const handleRemoveMeeting = (id: string) => {
     if (!formData.meetingDetails || formData.meetingDetails.length <= 1) return;
-    
+
     setFormData({
       ...formData,
-      meetingDetails: formData.meetingDetails.filter(meeting => meeting.id !== id)
+      meetingDetails: formData.meetingDetails.filter(meeting => meeting.id !== id),
     });
   };
-  
+
   // Interest options
   const interests = [
     { id: 'food', label: 'Food & Dining', icon: '🍴' },
@@ -191,18 +204,27 @@ export function TripPlanningWorkflow() {
       if (!formData.dates.start || !formData.dates.end) {
         throw new Error('Please select both start and end dates');
       }
-      
+      if (formData.preferences.type === 'business' && formData.meetingDetails?.some(meeting => !meeting.date)) {
+        throw new Error('Please specify dates for all business meetings');
+      }
+
       // Format dates for API
       const requestData = {
         destination: formData.destination,
+        travelPrompt: formData.travelPrompt,
         dates: {
           start: format(formData.dates.start, 'yyyy-MM-dd'),
-          end: format(formData.dates.end, 'yyyy-MM-dd')
+          end: format(formData.dates.end, 'yyyy-MM-dd'),
         },
         preferences: formData.preferences,
-        meetingDetails: formData.meetingDetails
+        meetingDetails: formData.meetingDetails?.map(meeting => ({
+          date: meeting.date || format(formData.dates.start!, 'yyyy-MM-dd'), // Fallback to start date
+          time: meeting.time,
+          duration: meeting.duration,
+          attendees: meeting.attendees,
+        })),
       };
-      
+
       const response = await axios.post('/api/ai/trip-plan', requestData);
       return response.data;
     },
@@ -232,7 +254,7 @@ export function TripPlanningWorkflow() {
       variant: 'default',
     });
   };
-  
+
   // Function to handle exporting the plan
   const handleExportPlan = () => {
     toast({
@@ -241,7 +263,7 @@ export function TripPlanningWorkflow() {
       variant: 'default',
     });
   };
-  
+
   // Function to go to next step
   const goToNextStep = () => {
     if (currentStep === 1) {
@@ -270,14 +292,14 @@ export function TripPlanningWorkflow() {
         return;
       }
     }
-    
+
     if (currentStep < 2) {
       setCurrentStep(currentStep + 1);
     } else if (currentStep === 2) {
       generatePlanMutation.mutate();
     }
   };
-  
+
   // Function to go to previous step
   const goToPreviousStep = () => {
     if (currentStep > 1) {
@@ -319,15 +341,15 @@ export function TripPlanningWorkflow() {
           </span>
         </div>
       </div>
-      
+
       {/* Step 1: Destination and Dates */}
       {currentStep === 1 && (
         <Card>
           <CardHeader>
             <CardTitle>Where do you want to go?</CardTitle>
-            <CardDescription>Select your destination and travel dates</CardDescription>
+            <CardDescription>Select your destination, travel dates, and specify your arrival and hotel preferences</CardDescription>
           </CardHeader>
-          
+
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="destination">Destination</Label>
@@ -336,7 +358,21 @@ export function TripPlanningWorkflow() {
                 initialValue={formData.destination}
               />
             </div>
-            
+
+            <div className="space-y-2">
+              <Label htmlFor="travelPrompt">Arrival and Hotel Preference (max 50 characters)</Label>
+              <Input
+                id="travelPrompt"
+                value={formData.travelPrompt}
+                onChange={(e) => handleTravelPromptChange(e.target.value)}
+                placeholder="e.g., Land in Mumbai, stay at Taj Banjara"
+                maxLength={50}
+              />
+              <p className="text-xs text-muted-foreground">
+                {formData.travelPrompt.length}/50 characters
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="startDate">Start Date</Label>
@@ -366,7 +402,7 @@ export function TripPlanningWorkflow() {
                   </PopoverContent>
                 </Popover>
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="endDate">End Date</Label>
                 <Popover>
@@ -398,7 +434,7 @@ export function TripPlanningWorkflow() {
               </div>
             </div>
           </CardContent>
-          
+
           <CardFooter className="flex justify-end">
             <Button onClick={goToNextStep}>
               Continue
@@ -406,7 +442,7 @@ export function TripPlanningWorkflow() {
           </CardFooter>
         </Card>
       )}
-      
+
       {/* Step 2: Trip Preferences */}
       {currentStep === 2 && (
         <Card>
@@ -414,7 +450,7 @@ export function TripPlanningWorkflow() {
             <CardTitle>Customize your trip</CardTitle>
             <CardDescription>Tell us about your preferences so we can create a personalized plan</CardDescription>
           </CardHeader>
-          
+
           <CardContent className="space-y-6">
             <div className="space-y-2">
               <Label>Trip Type</Label>
@@ -457,7 +493,7 @@ export function TripPlanningWorkflow() {
                 </Button>
               </div>
             </div>
-            
+
             <div className="space-y-2">
               <Label>Trip Pace</Label>
               <div className="grid grid-cols-3 gap-2">
@@ -484,7 +520,7 @@ export function TripPlanningWorkflow() {
                 </Button>
               </div>
             </div>
-            
+
             {formData.preferences.type === 'business' && formData.meetingDetails && (
               <div className="space-y-3 border rounded-md p-3 bg-muted/20">
                 <div className="flex justify-between items-center">
@@ -512,6 +548,34 @@ export function TripPlanningWorkflow() {
                       )}
                     </div>
                     <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label htmlFor={`meetingDate-${meeting.id}`} className="text-xs">Meeting Date</Label>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !meeting.date && "text-muted-foreground"
+                              )}
+                            >
+                              <CalendarIcon className="mr-2 h-4 w-4" />
+                              {meeting.date ? format(new Date(meeting.date), "MMMM dd'th', yyyy") : "Select Date"}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0">
+                            <Calendar
+                              mode="single"
+                              selected={meeting.date ? new Date(meeting.date) : undefined}
+                              onSelect={(date) => handleMeetingDetailsChange(meeting.id, 'date', format(date, "yyyy-MM-dd"))}
+                              initialFocus
+                              disabled={(date) => {
+                                return isBefore(date, new Date(formData.dates.start!)) || isAfter(date, new Date(formData.dates.end!));
+                              }}
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      </div>
                       <div className="space-y-1">
                         <Label htmlFor={`meetingTime-${meeting.id}`} className="text-xs">Meeting Time</Label>
                         <Input
@@ -555,7 +619,7 @@ export function TripPlanningWorkflow() {
                 ))}
               </div>
             )}
-            
+
             <div className="space-y-3">
               <Label>Interests (Select all that apply)</Label>
               <div className="grid grid-cols-2 gap-2">
@@ -585,7 +649,7 @@ export function TripPlanningWorkflow() {
               </div>
             </div>
           </CardContent>
-          
+
           <CardFooter className="flex justify-between">
             <Button variant="outline" onClick={goToPreviousStep}>
               Back
@@ -606,7 +670,7 @@ export function TripPlanningWorkflow() {
           </CardFooter>
         </Card>
       )}
-      
+
       {/* Step 3: Generated Trip Plan */}
       {currentStep === 3 && tripPlan && (
         <div className="space-y-4">
@@ -644,13 +708,13 @@ export function TripPlanningWorkflow() {
               </div>
             </CardContent>
           </Card>
-          
+
           <TripPlanView 
             plan={tripPlan} 
             onBookActivity={handleBookActivity}
             onExportPlan={handleExportPlan}
           />
-          
+
           <div className="flex justify-between">
             <Button variant="outline" onClick={goToPreviousStep}>
               Adjust Preferences

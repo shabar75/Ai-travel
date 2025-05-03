@@ -8,6 +8,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { MapPin, Calendar, Clock, Sun, Cloud, CloudRain, CloudLightning, Banknote, Info } from 'lucide-react';
 import { formatCurrency } from "@/lib/utils";
 import { EmotionalWeatherView } from '@/components/ui/emotional-weather';
+import * as XLSX from 'xlsx';
 
 interface TripPlanViewProps {
   plan: TripPlan;
@@ -55,8 +56,8 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
   };
   
   // Function to share trip plan on WhatsApp
-  const shareOnWhatsApp = (destination: string, startDate: string, endDate: string) => {
-    const text = `Check out my trip plan to ${destination} from ${startDate} to ${endDate}! I created it with AI Trip Planner.`;
+  const shareOnWhatsApp = (destination: string, startDate: string, endDate: string, activities: string) => {
+    const text = `Check out my trip plan to ${destination} from ${startDate} to ${endDate} \n ${activities} \n ! I created it with AI Trip Planner.`;
     const encodedText = encodeURIComponent(text);
     const whatsappUrl = `https://wa.me/?text=${encodedText}`;
     window.open(whatsappUrl, '_blank');
@@ -72,6 +73,80 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
     if (typeLower.includes('outdoor')) return 'bg-emerald-100 text-emerald-800';
     if (typeLower.includes('transport')) return 'bg-gray-100 text-gray-800';
     return 'bg-sky-100 text-sky-800';
+  };
+
+  // Function to export trip plan to Excel
+  const exportToExcel = () => {
+    // Prepare data for Excel
+    const worksheetData = days?.flatMap((day: DayPlan, dayIndex: number) =>
+      day.activities.map((activity: Activity) => ({
+        'Day': `Day ${dayIndex + 1} (${new Date(day.date).toLocaleDateString('en-US', { 
+          weekday: 'long', 
+          month: 'short', 
+          day: 'numeric' 
+        })}`,
+        'Activity': activity.title,
+        'Type': activity.type,
+        'Time': formatTimeRange(activity.startTime, activity.endTime),
+        'Location': activity.location,
+        'Cost': typeof activity.cost === 'number' ? formatCurrency(activity.cost, currencyCode || 'USD') : activity.cost || 'N/A',
+        'Description': activity.description || 'N/A',
+        'Weather': day.weatherForecast ? `${day.weatherForecast.temperature}° (${day.weatherForecast.condition})` : 'N/A'
+      }))
+    ) || [];
+
+    // Create a worksheet
+    const worksheet = XLSX.utils.json_to_sheet(worksheetData);
+
+    // Define column widths (optional, for better readability)
+    worksheet['!cols'] = [
+      { wch: 20 }, // Day
+      { wch: 30 }, // Activity
+      { wch: 15 }, // Type
+      { wch: 20 }, // Time
+      { wch: 25 }, // Location
+      { wch: 15 }, // Cost
+      { wch: 40 }, // Description
+      { wch: 20 }  // Weather
+    ];
+
+    // Add trip summary as a separate sheet
+    const summaryData = [
+      {
+        'Field': 'Destination',
+        'Value': destination
+      },
+      {
+        'Field': 'Start Date',
+        'Value': formattedStartDate
+      },
+      {
+        'Field': 'End Date',
+        'Value': formattedEndDate
+      },
+      {
+        'Field': 'Total Estimated Cost',
+        'Value': totalEstimatedCost ? formatCurrency(totalEstimatedCost, currencyCode || 'USD') : 'N/A'
+      },
+      {
+        'Field': 'Notes',
+        'Value': notes?.join('; ') || 'N/A'
+      }
+    ];
+
+    const summaryWorksheet = XLSX.utils.json_to_sheet(summaryData);
+    summaryWorksheet['!cols'] = [
+      { wch: 20 }, // Field
+      { wch: 50 }  // Value
+    ];
+
+    // Create workbook and append sheets
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, summaryWorksheet, 'Trip Summary');
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Itinerary');
+
+    // Generate Excel file and trigger download
+    XLSX.writeFile(workbook, `Trip_Plan_${destination}_${formattedStartDate}.xlsx`);
   };
 
   return (
@@ -150,7 +225,7 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
                       )}
                       
                       <div className="flex justify-between items-center mt-3">
-                        {activity.cost !== undefined && (
+                        {activity.title !== "Business Meeting" && activity.cost !== undefined && (
                           <div className="text-sm text-muted-foreground">
                             <Banknote className="h-3.5 w-3.5 inline mr-1" />
                             {typeof activity.cost === 'number' ? 
@@ -160,7 +235,7 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
                           </div>
                         )}
                         
-                        {onBookActivity && (
+                        {activity.title !== 'Business Meeting' && onBookActivity && (
                           <Button 
                             variant="outline" 
                             size="sm" 
@@ -193,29 +268,34 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
         </CardContent>
       </ScrollArea>
       
-      {onExportPlan && (
-        <CardFooter className="bg-muted/20 pt-2">
-          <div className="flex gap-2 w-full">
-            <Button 
-              onClick={onExportPlan} 
-              variant="outline" 
-              className="flex-1"
-            >
-              Export Itinerary
-            </Button>
-            <Button 
-              onClick={() => shareOnWhatsApp(destination, formattedStartDate, formattedEndDate)}
-              variant="outline"
-              className="flex items-center justify-center bg-green-500 hover:bg-green-600 text-white border-none"
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 mr-1" fill="currentColor">
-                <path d="M17.498 14.382c-.301-.15-1.767-.867-2.04-.966-.273-.101-.473-.15-.673.15-.197.295-.771.964-.944 1.162-.175.195-.349.21-.646.075-.3-.15-1.263-.465-2.403-1.485-.888-.795-1.484-1.77-1.66-2.07-.174-.3-.019-.465.13-.615.136-.135.301-.345.451-.523.146-.181.194-.301.297-.496.1-.21.049-.375-.025-.524-.075-.15-.672-1.62-.922-2.206-.24-.584-.487-.51-.672-.51-.172-.015-.371-.015-.571-.015-.2 0-.523.074-.797.359-.273.3-1.045 1.02-1.045 2.475s1.07 2.865 1.219 3.075c.149.195 2.105 3.195 5.1 4.485.714.3 1.27.48 1.704.629.714.227 1.365.195 1.88.121.574-.091 1.767-.721 2.016-1.426.255-.705.255-1.29.18-1.425-.074-.135-.27-.21-.57-.345m-5.446 7.443h-.016c-1.77 0-3.524-.48-5.055-1.38l-.36-.214-3.75.975 1.005-3.645-.239-.375c-.99-1.576-1.516-3.391-1.516-5.26 0-5.445 4.455-9.885 9.942-9.885 2.654 0 5.145 1.035 7.021 2.91 1.875 1.859 2.909 4.35 2.909 6.99-.004 5.444-4.46 9.885-9.935 9.885M20.52 3.449C18.24 1.245 15.24 0 12.045 0 5.463 0 .104 5.334.101 11.893c0 2.096.549 4.14 1.595 5.945L0 24l6.335-1.652c1.746.943 3.71 1.444 5.71 1.447h.006c6.585 0 11.946-5.336 11.949-11.896 0-3.176-1.24-6.165-3.495-8.411" />
-              </svg>
-              Share on WhatsApp
-            </Button>
-          </div>
-        </CardFooter>
-      )}
+      <CardFooter className="bg-muted/20 pt-2">
+        <div className="flex gap-2 w-full">
+          <Button 
+            onClick={exportToExcel} 
+            variant="outline" 
+            className="flex-1"
+          >
+            Export Itinerary
+          </Button>
+          <Button 
+            onClick={() => {
+              const activitiesSummary = plan.days
+                ?.flatMap(day => day.activities)
+                .map(activity => `• ${activity.title} at ${activity.location} between ${activity.startTime} -  ${activity.endTime} `)
+                .join('\n') || '';
+              
+              shareOnWhatsApp(destination, formattedStartDate, formattedEndDate, activitiesSummary);
+            }}
+            variant="outline"
+            className="flex items-center justify-center bg-green-500 hover:bg-green-600 text-white border-none"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5 mr-1" fill="currentColor">
+              <path d="M17.498 14.382c-.301-.15-1.767-.867-2.04-.966-.273-.101-.473-.15-.673.15-.197.295-.771.964-.944 1.162-.175.195-.349.21-.646.075-.3-.15-1.263-.465-2.403-1.485-.888-.795-1.484-1.77-1.66-2.07-.174-.3-.019-.465.13-.615.136-.135.301-.345.451-.523.146-.181.194-.301.297-.496.1-.21.049-.375-.025-.524-.075-.15-.672-1.62-.922-2.206-.24-.584-.487-.51-.672-.51-.172-.015-.371-.015-.571-.015-.2 0-.523.074-.797.359-.273.3-1.045 1.02-1.045 2.475s1.07 2.865 1.219 3.075c.149.195 2.105 3.195 5.1 4.485.714.3 1.27.48 1.704.629.714.227 1.365.195 1.88.121.574-.091 1.767-.721 2.016-1.426.255-.705.255-1.29.18-1.425-.074-.135-.27-.21-.57-.345m-5.446 7.443h-.016c-1.77 0-3.524-.48-5.055-1.38l-.36-.214-3.75.975 1.005-3.645-.239-.375c-.99-1.576-1.516-3.391-1.516-5.26 0-5.445 4.455-9.885 9.942-9.885 2.654 0 5.145 1.035 7.021 2.91 1.875 1.859 2.909 4.35 2.909 6.99-.004 5.444-4.46 9.885-9.935 9.885M20.52 3.449C18.24 1.245 15.24 0 12.045 0 5.463 0 .104 5.334.101 11.893c0 2.096.549 4.14 1.595 5.945L0 24l6.335-1.652c1.746.943 3.71 1.444 5.71 1.447h.006c6.585 0 11.946-5.336 11.949-11.896 0-3.176-1.24-6.165-3.495-8.411" />
+            </svg>
+            Share on WhatsApp
+          </Button>
+        </div>
+      </CardFooter>
     </Card>
   );
 }

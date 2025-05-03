@@ -2291,6 +2291,75 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // app.post("/api/chatbot", async (req, res) => {
+  //   try {
+  //     const { message, chatHistory, preferences } = req.body;
+  
+  //     console.log('Chatbot request:', {
+  //       messageLength: message.length,
+  //       historyLength: chatHistory?.length || 0,
+  //       hasPreferences: !!preferences
+  //     });
+  
+  //     if (!message || typeof message !== 'string') {
+  //       return res.status(400).json({
+  //         response: {
+  //           message: "Please provide a valid message",
+  //           type: "general",
+  //           suggestions: ["Tell me about travel destinations", "Help plan a trip"]
+  //         }
+  //       });
+  //     }
+  
+  //     // Build messages array for OpenAI
+  //     const messages = [
+  //       { role: "system", content: "You are a helpful travel assistant AI. Answer concisely and offer suggestions." },
+  //       ...(chatHistory || []),
+  //       { role: "user", content: message }
+  //     ];
+  
+  //     const completion = await openai.chat.completions.create({
+  //       model: "gpt-3.5-turbo", // use "gpt-4" if you have access
+  //       messages: [
+  //         { role: "system", content: "You are a helpful travel planning assistant." },
+  //         { role: "user", content: message }
+  //       ],
+  //       temperature: 0.7
+  //     });
+
+  //     console.log('completion=>', completion);
+  
+  //     const botMessage = completion.choices?.[0]?.message?.content;
+  
+  //     // Send real response
+  //     res.json({
+  //       response: {
+  //         message: botMessage,
+  //         type: "general",
+  //         suggestions: botMessage,
+  //         context: {
+  //           followUpQuestions: [
+  //             "What’s the best time to visit?",
+  //             "How much will it cost?",
+  //             "Any safety tips?"
+  //           ]
+  //         }
+  //       }
+  //     });
+  
+  //   } catch (error) {
+  //     console.error('Chatbot endpoint error:', error);
+  //     res.status(500).json({
+  //       response: {
+  //         message: "I'm having trouble right now, but I can help you with travel planning when I'm back online.",
+  //         type: "general",
+  //         suggestions: ["Try again later"]
+  //       }
+  //     });
+  //   }
+  // });
+  
+
   app.post("/api/chatbot", async (req, res) => {
     try {
       const { message, chatHistory, preferences } = req.body;
@@ -2306,47 +2375,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
           response: {
             message: "Please provide a valid message",
             type: "general",
-            suggestions: ["Tell me about travel destinations", "Help plan a trip"]
+            suggestions: ["Tell me about travel destinations", "Help plan a trip"],
+            context: {
+              followUpQuestions: ["What’s the best time to visit?", "How much will it cost?"]
+            }
           }
         });
       }
   
       // Build messages array for OpenAI
       const messages = [
-        { role: "system", content: "You are a helpful travel assistant AI. Answer concisely and offer suggestions." },
+        {
+          role: "system",
+          content: `
+            You are a helpful travel assistant AI. Provide concise answers to user queries. 
+            Along with the response, generate:
+            - 3-4 relevant suggestions for what the user might ask next.
+            - 3-4 follow-up questions related to the user's input.
+            Format the response as a JSON object with the following structure:
+            {
+              "message": "Your response here",
+              "suggestions": ["Suggestion 1", "Suggestion 2", ...],
+              "followUpQuestions": ["Question 1", "Question 2", ...]
+            }
+          `
+        },
         ...(chatHistory || []),
         { role: "user", content: message }
       ];
   
       const completion = await openai.chat.completions.create({
-        model: "gpt-3.5-turbo", // use "gpt-4" if you have access
-        messages: [
-          { role: "system", content: "You are a helpful travel planning assistant." },
-          { role: "user", content: message }
-        ],
+        model: "gpt-3.5-turbo", // Use "gpt-4" if available
+        messages,
         temperature: 0.7
       });
-
+  
       console.log('completion=>', completion);
   
-      const botMessage = completion.choices?.[0]?.message?.content;
+      // Parse the AI response (assuming it follows the instructed JSON format)
+      let botResponse;
+      try {
+        botResponse = JSON.parse(completion.choices[0].message.content);
+      } catch (parseError) {
+        console.error('Error parsing AI response:', parseError);
+        botResponse = {
+          message: completion.choices[0].message.content,
+          suggestions: ["Tell me more about this destination", "What are the top attractions?"],
+          followUpQuestions: ["What’s the best time to visit?", "How much will it cost?"]
+        };
+      }
   
-      // Send real response
+      // Send response to frontend
       res.json({
         response: {
-          message: botMessage,
+          message: botResponse.message,
           type: "general",
-          suggestions: [
-            "Plan a trip to Europe",
-            "Find hidden gems in Asia",
-            "Help me build an itinerary"
-          ],
+          suggestions: botResponse.suggestions,
           context: {
-            followUpQuestions: [
-              "What’s the best time to visit?",
-              "How much will it cost?",
-              "Any safety tips?"
-            ]
+            followUpQuestions: botResponse.followUpQuestions
           }
         }
       });
@@ -2357,12 +2443,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         response: {
           message: "I'm having trouble right now, but I can help you with travel planning when I'm back online.",
           type: "general",
-          suggestions: ["Try again later"]
+          suggestions: ["Try again later"],
+          context: {
+            followUpQuestions: []
+          }
         }
       });
     }
   });
-  
+
+
+
   app.post("/api/chat", async (req, res) => {
     try {
       const { message, context, history } = req.body;
