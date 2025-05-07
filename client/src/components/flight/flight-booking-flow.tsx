@@ -10,25 +10,36 @@ import { X, Check } from 'lucide-react';
 
 interface FlightBookingFlowProps {
   flight: FlightBooking;
+  passengers: number;
   onCancel: () => void;
   onSuccess: () => void;
 }
 
 type BookingStep = 'passengers' | 'seats' | 'summary' | 'payment' | 'confirmation';
 
-export function FlightBookingFlow({ flight, onCancel, onSuccess }: FlightBookingFlowProps) {
+export function FlightBookingFlow({ flight, passengers, onCancel, onSuccess }: FlightBookingFlowProps) {
   const [currentStep, setCurrentStep] = useState<BookingStep>('passengers');
-  const [passengerCount, setPassengerCount] = useState<number>(1);
-  const [passengers, setPassengers] = useState<PassengerDetails[]>([]);
+  const [passengerCount, setPassengerCount] = useState<number>(passengers);
+  const [passengersData, setPassengers] = useState<PassengerDetails[]>([]);
   const [selectedSeats, setSelectedSeats] = useState<Seat[]>([]);
   const [bookingReference, setBookingReference] = useState<string>('');
   const { toast } = useToast();
 
   // Initialize with the passenger count from flight search
-  useState(() => {
-    // This would normally come from the flight search params
-    setPassengerCount(1);
-  });
+
+  // useState(() => {
+  //   // This would normally come from the flight search params
+  //   setPassengerCount(1);
+  // });
+
+// Reset all state for a new booking
+const resetBookingFlow = () => {
+  setCurrentStep('passengers');
+  setPassengerCount(passengers); // Reset to prop value
+  setPassengers([]);
+  setSelectedSeats([]);
+  setBookingReference('');
+};
 
   // Handle passenger form completion
   const handlePassengerFormComplete = (passengerData: PassengerDetails[]) => {
@@ -78,9 +89,15 @@ export function FlightBookingFlow({ flight, onCancel, onSuccess }: FlightBooking
     }
   };
 
+   // Handle successful booking completion
+   const handleBookingComplete = () => {
+    resetBookingFlow(); // Reset state
+    onSuccess(); // Close the booking flow
+  };
+
   // Calculate the total amount for payment
   const calculateTotalAmount = () => {
-    const flightBasePrice = flight.price * passengers.length;
+    const flightBasePrice = flight.price * passengerCount;
     const seatUpgradeTotal = selectedSeats.reduce((total, seat) => total + (seat.price || 0), 0);
     return flightBasePrice + seatUpgradeTotal;
   };
@@ -123,12 +140,12 @@ export function FlightBookingFlow({ flight, onCancel, onSuccess }: FlightBooking
         
         <div className="flex justify-between px-4">
           <span className="font-medium">Passengers</span>
-          <span>{passengers.length}</span>
+          <span>{passengerCount}</span>
         </div>
       </div>
       
       <div className="flex justify-center">
-        <Button onClick={onSuccess} className="px-8">
+        <Button onClick={handleBookingComplete} className="px-8">
           Done
         </Button>
       </div>
@@ -209,7 +226,7 @@ export function FlightBookingFlow({ flight, onCancel, onSuccess }: FlightBooking
         {currentStep === 'summary' && (
           <FlightBookingSummary
             flight={flight}
-            passengers={passengers}
+            passengers={passengersData}
             selectedSeats={selectedSeats}
             onProceedToPayment={handleProceedToPayment}
             onBack={handleBack}

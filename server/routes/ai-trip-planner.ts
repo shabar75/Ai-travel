@@ -261,7 +261,7 @@ Additional Guidelines:
   try {
     // Call OpenAI API with the prompt
     const response = await openai.chat.completions.create({
-      model: "gpt-3.5-turbo", // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+      model: "gpt-4o", // gpt-3.5-turbo (for-test-use) the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
       messages: [
         { role: "system", content: "You are an experienced travel planner with knowledge of global destinations, local attractions, and realistic travel logistics." },
         { role: "user", content: prompt }

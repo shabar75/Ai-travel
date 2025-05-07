@@ -8,7 +8,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { MapPin, Calendar, Clock, Sun, Cloud, CloudRain, CloudLightning, Banknote, Info } from 'lucide-react';
 import { formatCurrency } from "@/lib/utils";
 import { EmotionalWeatherView } from '@/components/ui/emotional-weather';
-import * as XLSX from 'xlsx';
+import jsPDF from 'jspdf';
 
 interface TripPlanViewProps {
   plan: TripPlan;
@@ -57,10 +57,10 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
   
   // Function to share trip plan on WhatsApp
   const shareOnWhatsApp = (destination: string, startDate: string, endDate: string, activities: string) => {
-    const text = `Check out my trip plan to ${destination} from ${startDate} to ${endDate} \n ${activities} \n ! I created it with AI Trip Planner.`;
+    const text = `Check out my trip plan to ${destination} from ${startDate} to ${endDate}\n${activities}\nI created it with AI Trip Planner!`;
     const encodedText = encodeURIComponent(text);
-    const whatsappUrl = `https://wa.me/?text=${encodedText}`;
-    window.open(whatsappUrl, '_blank');
+    const whatsappUrl = `https://api.whatsapp.com/send?text=${encodedText}`;
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
   };
 
   // Helper to get activity type badge styling
@@ -75,78 +75,82 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
     return 'bg-sky-100 text-sky-800';
   };
 
-  // Function to export trip plan to Excel
-  const exportToExcel = () => {
-    // Prepare data for Excel
-    const worksheetData = days?.flatMap((day: DayPlan, dayIndex: number) =>
-      day.activities.map((activity: Activity) => ({
-        'Day': `Day ${dayIndex + 1} (${new Date(day.date).toLocaleDateString('en-US', { 
-          weekday: 'long', 
-          month: 'short', 
-          day: 'numeric' 
-        })}`,
-        'Activity': activity.title,
-        'Type': activity.type,
-        'Time': formatTimeRange(activity.startTime, activity.endTime),
-        'Location': activity.location,
-        'Cost': typeof activity.cost === 'number' ? formatCurrency(activity.cost, currencyCode || 'USD') : activity.cost || 'N/A',
-        'Description': activity.description || 'N/A',
-        'Weather': day.weatherForecast ? `${day.weatherForecast.temperature}° (${day.weatherForecast.condition})` : 'N/A'
-      }))
-    ) || [];
+  // Function to export trip plan to PDF
+  const exportToPDF = () => {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 10;
+    let y = 10;
 
-    // Create a worksheet
-    const worksheet = XLSX.utils.json_to_sheet(worksheetData);
+    // Add title
+    doc.setFontSize(16);
+    doc.text(`Trip Plan: ${destination}`, margin, y);
+    y += 10;
 
-    // Define column widths (optional, for better readability)
-    worksheet['!cols'] = [
-      { wch: 20 }, // Day
-      { wch: 30 }, // Activity
-      { wch: 15 }, // Type
-      { wch: 20 }, // Time
-      { wch: 25 }, // Location
-      { wch: 15 }, // Cost
-      { wch: 40 }, // Description
-      { wch: 20 }  // Weather
-    ];
+    // Add summary
+    doc.setFontSize(12);
+    doc.text(`Start Date: ${formattedStartDate}`, margin, y);
+    y += 6;
+    doc.text(`End Date: ${formattedEndDate}`, margin, y);
+    y += 6;
+    doc.text(`Total Estimated Cost: ${totalEstimatedCost ? formatCurrency(totalEstimatedCost, currencyCode || 'USD') : 'N/A'}`, margin, y);
+    y += 6;
+    if (notes && notes.length > 0) {
+      doc.text('Notes:', margin, y);
+      y += 6;
+      notes.forEach((note: string) => {
+        const splitText = doc.splitTextToSize(`- ${note}`, pageWidth - 2 * margin);
+        doc.text(splitText, margin + 5, y);
+        y += splitText.length * 6;
+      });
+    }
+    y += 10;
 
-    // Add trip summary as a separate sheet
-    const summaryData = [
-      {
-        'Field': 'Destination',
-        'Value': destination
-      },
-      {
-        'Field': 'Start Date',
-        'Value': formattedStartDate
-      },
-      {
-        'Field': 'End Date',
-        'Value': formattedEndDate
-      },
-      {
-        'Field': 'Total Estimated Cost',
-        'Value': totalEstimatedCost ? formatCurrency(totalEstimatedCost, currencyCode || 'USD') : 'N/A'
-      },
-      {
-        'Field': 'Notes',
-        'Value': notes?.join('; ') || 'N/A'
-      }
-    ];
+    // Add itinerary
+    doc.setFontSize(14);
+    doc.text('Itinerary', margin, y);
+    y += 8;
 
-    const summaryWorksheet = XLSX.utils.json_to_sheet(summaryData);
-    summaryWorksheet['!cols'] = [
-      { wch: 20 }, // Field
-      { wch: 50 }  // Value
-    ];
+    days?.forEach((day: DayPlan, dayIndex: number) => {
+      doc.setFontSize(12);
+      const dayTitle = `Day ${dayIndex + 1} (${new Date(day.date).toLocaleDateString('en-US', { 
+        weekday: 'long', 
+        month: 'short', 
+        day: 'numeric' 
+      })})${day.weatherForecast ? ` - ${day.weatherForecast.temperature}° (${day.weatherForecast.condition})` : ''}`;
+      doc.text(dayTitle, margin, y);
+      y += 6;
 
-    // Create workbook and append sheets
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, summaryWorksheet, 'Trip Summary');
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Itinerary');
+      day.activities.forEach((activity: Activity) => {
+        doc.setFontSize(10);
+        const activityText = `• ${activity.title} (${formatTimeRange(activity.startTime, activity.endTime)})`;
+        doc.text(activityText, margin + 5, y);
+        y += 5;
+        doc.text(`  Location: ${activity.location}`, margin + 5, y);
+        y += 5;
+        doc.text(`  Type: ${activity.type}`, margin + 5, y);
+        y += 5;
+        doc.text(`  Cost: ${typeof activity.cost === 'number' ? formatCurrency(activity.cost, currencyCode || 'USD') : activity.cost || 'N/A'}`, margin + 5, y);
+        y += 5;
+        if (activity.description) {
+          const splitDesc = doc.splitTextToSize(`  Description: ${activity.description}`, pageWidth - 2 * margin - 5);
+          doc.text(splitDesc, margin + 5, y);
+          y += splitDesc.length * 5;
+        }
+        y += 3;
 
-    // Generate Excel file and trigger download
-    XLSX.writeFile(workbook, `Trip_Plan_${destination}_${formattedStartDate}.xlsx`);
+        // Check if we need a new page
+        if (y > doc.internal.pageSize.getHeight() - 20) {
+          doc.addPage();
+          y = 10;
+        }
+      });
+
+      y += 5;
+    });
+
+    // Save the PDF
+    doc.save(`Trip_Plan_${destination}_${formattedStartDate}.pdf`);
   };
 
   return (
@@ -271,7 +275,7 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
       <CardFooter className="bg-muted/20 pt-2">
         <div className="flex gap-2 w-full">
           <Button 
-            onClick={exportToExcel} 
+            onClick={exportToPDF} 
             variant="outline" 
             className="flex-1"
           >
@@ -281,7 +285,7 @@ export function TripPlanView({ plan, onBookActivity, onExportPlan }: TripPlanVie
             onClick={() => {
               const activitiesSummary = plan.days
                 ?.flatMap(day => day.activities)
-                .map(activity => `• ${activity.title} at ${activity.location} between ${activity.startTime} -  ${activity.endTime} `)
+                .map(activity => `• ${activity.title} at ${activity.location} (${formatTimeRange(activity.startTime, activity.endTime)})`)
                 .join('\n') || '';
               
               shareOnWhatsApp(destination, formattedStartDate, formattedEndDate, activitiesSummary);

@@ -361,6 +361,7 @@ export default function FlightsPage() {
           <div className="max-w-4xl w-full">
             <FlightBookingFlow 
               flight={selectedFlight} 
+              passengers={parseInt(passengers)} // Pass the number of passengers
               onCancel={handleCloseBooking}
               onSuccess={handleBookingSuccess}
             />

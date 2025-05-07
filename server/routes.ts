@@ -2405,7 +2405,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       ];
   
       const completion = await openai.chat.completions.create({
-        model: "gpt-3.5-turbo", // Use "gpt-4" if available
+        model: "gpt-4o", // Use "gpt-4" if available
         messages,
         temperature: 0.7
       });

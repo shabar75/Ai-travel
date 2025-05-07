@@ -178,26 +178,30 @@ export function FlightBookingSummary({
           
           <div className="p-4">
             <div className="space-y-4">
-              {passengers.map((passenger, index) => (
-                <div key={index} className="flex flex-col md:flex-row justify-between border-b pb-3 last:border-0 last:pb-0">
-                  <div className="space-y-1">
-                    <div className="text-sm text-gray-500">Passenger {index + 1}</div>
-                    <div className="font-medium">{passenger.firstName} {passenger.lastName}</div>
-                  </div>
-                  
-                  <div className="space-y-1">
-                    <div className="text-sm text-gray-500">Nationality</div>
-                    <div className="font-medium">{passenger.nationality}</div>
-                  </div>
-                  
-                  <div className="space-y-1">
-                    <div className="text-sm text-gray-500">Seat</div>
-                    <div className="font-medium">
-                      {selectedSeats[index] ? `${selectedSeats[index].row}${selectedSeats[index].column}` : 'Not assigned'}
+              {Array.isArray(passengers) && passengers.length > 0 ? (
+                passengers.map((passenger, index) => (
+                  <div key={index} className="flex flex-col md:flex-row justify-between border-b pb-3 last:border-0 last:pb-0">
+                    <div className="space-y-1">
+                      <div className="text-sm text-gray-500">Passenger {index + 1}</div>
+                      <div className="font-medium">{passenger.firstName} {passenger.lastName}</div>
+                    </div>
+                    
+                    <div className="space-y-1">
+                      <div className="text-sm text-gray-500">Nationality</div>
+                      <div className="font-medium">{passenger.nationality}</div>
+                    </div>
+                    
+                    <div className="space-y-1">
+                      <div className="text-sm text-gray-500">Seat</div>
+                      <div className="font-medium">
+                        {selectedSeats[index] ? `${selectedSeats[index].row}${selectedSeats[index].column}` : 'Not assigned'}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))
+              ) : (
+                <div className="text-gray-500 text-center">No passenger details available.</div>
+              )}
             </div>
           </div>
         </div>

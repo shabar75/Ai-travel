@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -50,7 +50,16 @@ interface PassengerFormProps {
 
 export function PassengerForm({ numPassengers, onComplete, onBack }: PassengerFormProps) {
   const [currentPassenger, setCurrentPassenger] = useState(0);
-  const [passengers, setPassengers] = useState<PassengerDetails[]>([]);
+  const [passengers, setPassengers] = useState<PassengerDetails[]>(
+    Array(numPassengers).fill(null).map(() => ({
+      firstName: '',
+      lastName: '',
+      dateOfBirth: '',
+      nationality: '',
+      passportNumber: '',
+      specialRequirements: '',
+    }))
+  );
   const [sameAsFirst, setSameAsFirst] = useState(false);
 
   // Initialize form
@@ -66,14 +75,24 @@ export function PassengerForm({ numPassengers, onComplete, onBack }: PassengerFo
     },
   });
 
+  // Update form default values when currentPassenger changes
+  useEffect(() => {
+    form.reset({
+      firstName: passengers[currentPassenger]?.firstName || '',
+      lastName: passengers[currentPassenger]?.lastName || '',
+      dateOfBirth: passengers[currentPassenger]?.dateOfBirth || '',
+      nationality: passengers[currentPassenger]?.nationality || '',
+      passportNumber: passengers[currentPassenger]?.passportNumber || '',
+      specialRequirements: passengers[currentPassenger]?.specialRequirements || '',
+    });
+  }, [currentPassenger, passengers, form]);
+
   // Handle form submission
   const onSubmit = (data: PassengerFormValues) => {
     const updatedPassengers = [...passengers];
-    
-    // Add current passenger data
     updatedPassengers[currentPassenger] = data;
     setPassengers(updatedPassengers);
-    
+
     // If it's the last passenger, complete the process
     if (currentPassenger === numPassengers - 1) {
       onComplete(updatedPassengers);
@@ -81,14 +100,21 @@ export function PassengerForm({ numPassengers, onComplete, onBack }: PassengerFo
       // Move to next passenger
       setCurrentPassenger(currentPassenger + 1);
       
-      // If "same as first passenger" is checked, pre-fill with data from first passenger
-      if (currentPassenger === 0 || (currentPassenger > 0 && sameAsFirst)) {
+      // If "same as first passenger" is checked and this is not the first passenger, pre-fill with first passenger's data
+      if (currentPassenger > 0 && sameAsFirst && passengers[0]) {
         form.reset({
-          ...updatedPassengers[0],
+          ...passengers[0],
           specialRequirements: '',
         });
       } else {
-        form.reset();
+        form.reset({
+          firstName: '',
+          lastName: '',
+          dateOfBirth: '',
+          nationality: '',
+          passportNumber: '',
+          specialRequirements: '',
+        });
       }
     }
   };
@@ -99,7 +125,6 @@ export function PassengerForm({ numPassengers, onComplete, onBack }: PassengerFo
       onBack();
     } else {
       setCurrentPassenger(currentPassenger - 1);
-      form.reset(passengers[currentPassenger - 1]);
     }
   };
 
@@ -109,7 +134,7 @@ export function PassengerForm({ numPassengers, onComplete, onBack }: PassengerFo
     if (checked && passengers[0]) {
       form.reset({
         ...passengers[0],
-        specialRequirements: form.getValues().specialRequirements,
+        specialRequirements: form.getValues().specialRequirements || '',
       });
     }
   };

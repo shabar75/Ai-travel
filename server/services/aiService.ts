@@ -456,7 +456,7 @@ export class AIService {
           const response = await axios.post(
             api.url,
             {
-              model: "gpt-3.5-turbo",
+              model: "gpt-4o",
               messages: [
                 { role: "system", content: systemPrompt },
                 { role: "user", content: userMessage }
@@ -764,7 +764,7 @@ export class AIService {
       });
 
       const openAIPromise = this.openai.chat.completions.create({
-        model: "gpt-3.5-turbo",
+        model: "gpt-4o",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userMessage }
@@ -2165,7 +2165,7 @@ export class AIService {
   }> {
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-3.5-turbo",
+        model: "gpt-4o",
         messages: [
           {
             role: "system",
