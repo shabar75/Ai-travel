@@ -70,7 +70,7 @@ export function TripPlanningWorkflow() {
 
   // Function to handle travel prompt input
   const handleTravelPromptChange = (travelPrompt: string) => {
-    if (travelPrompt.length <= 50) {
+    if (travelPrompt.length <= 500) {
       setFormData({
         ...formData,
         travelPrompt,
@@ -360,16 +360,16 @@ export function TripPlanningWorkflow() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="travelPrompt">Arrival and Hotel Preference (max 50 characters)</Label>
+              <Label htmlFor="travelPrompt">Arrival and Hotel Preference (max 500 characters)</Label>
               <Input
                 id="travelPrompt"
                 value={formData.travelPrompt}
                 onChange={(e) => handleTravelPromptChange(e.target.value)}
                 placeholder="e.g., Land in Mumbai, stay at Taj Banjara"
-                maxLength={50}
+                maxLength={500}
               />
               <p className="text-xs text-muted-foreground">
-                {formData.travelPrompt.length}/50 characters
+                {formData.travelPrompt.length}/500 characters
               </p>
             </div>
 

@@ -19,6 +19,9 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       colors: {
+        yellow: { 500: "hsl(51, 100%, 50%)" },
+        brown: { 500: "hsl(30, 60%, 40%)" },
+        warmGray: { 100: "hsl(30, 20%, 95%)" },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {

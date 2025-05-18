@@ -165,6 +165,25 @@ export type Seat = {
   price?: number;
 };
 
+
+// User preferences table
+export const userPreferences = pgTable("user_preferences", {
+  id: serial("id").primaryKey(),
+  user_id: integer("user_id").notNull().references(() => users.id),
+  phone_number: varchar("phone_number", { length: 20 }),
+  preferred_class: varchar("preferred_class", { length: 20 }),
+  budget: integer("budget"),
+  cuisine_preferences: text("cuisine_preferences").array(),
+  travel_style: text("travel_style").array(),
+  favorite_destinations: text("favorite_destinations").array(),
+  accommodation_preferences: text("accommodation_preferences").array(),
+  interests: text("interests").array(),
+  transport_preferences: text("transport_preferences").array(),
+  climate_preference: varchar("climate_preference", { length: 20 }),
+  trip_duration_preference: varchar("trip_duration_preference", { length: 20 }),
+});
+
+
 export type FlightBooking = {
   id: string;
   airline: string;
@@ -564,6 +583,11 @@ export const upiPaymentRecords = pgTable("upi_payment_records", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
 });
+
+export const schema = {
+  users,
+  userPreferences,
+};
 
 export type InsertPaymentRecord = z.infer<typeof insertPaymentRecordSchema>;
 export type PaymentRecord = typeof paymentRecords.$inferSelect;

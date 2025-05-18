@@ -192,6 +192,22 @@ export interface TripPlanRequest {
   };
 }
 
+export interface ChatRecommendation {
+  roomId: string;
+  roomName: string;
+  category: string;
+  participantCount: number;
+  distance: number;
+  matchScore: number;
+  localTimeZone: string;
+  commonInterests: string[];
+  locationContext: {
+    city: string;
+    country: string;
+    landmarks: string[];
+  };
+}
+
 function generateMockTripPlan(destination: string, dates: { start: string; end: string }, preferences: TripPreferences): TripPlan {
   const startDate = new Date(dates.start);
   const endDate = new Date(dates.end);
@@ -2339,28 +2355,100 @@ export class AIService {
       throw error;
     }
   }
+
   async getChatRecommendations(
-    userLocation: { latitude: number; longitude: number },
-    userPreferences?: any
-  ): Promise<ChatRecommendation[]> {
-    const systemPrompt = `Generate location-aware chat room recommendations for a user.
+  userLocation: { latitude: number; longitude: number },
+  userPreferences?: any
+): Promise<ChatRecommendation[]> {
+  const systemPrompt = `
+    Generate location-aware chat room recommendations for a user based on their location and preferences.
     Consider local context, time zones, and user preferences to suggest relevant chat rooms.
-    Response should be in JSON format with an array of recommendations.`;
+    Return a JSON object with a "recommendations" key containing an array of chat room objects.
+    Each chat room object must follow this exact schema:
+    {
+      "roomId": string, // Unique identifier for the chat room
+      "roomName": string, // Name of the chat room
+      "category": string, // Category like 'general', 'food', 'adventure'
+      "participantCount": number, // Number of active participants
+      "distance": number, // Distance from user location in kilometers
+      "matchScore": number, // Score between 0 and 1 indicating relevance
+      "localTimeZone": string, // Time zone of the chat room location
+      "commonInterests": string[], // Array of interest tags
+      "locationContext": {
+        "city": string, // City of the chat room focus
+        "country": string, // Country of the chat room focus
+        "landmarks": string[] // Array of nearby landmarks
+      }
+    }
+    Ensure the response is valid JSON and contains at least 1 recommendation.
+    Example response:
+    {
+      "recommendations": [
+        {
+          "roomId": "local-hub",
+          "roomName": "Local Travel Hub",
+          "category": "general",
+          "participantCount": 12,
+          "distance": 0,
+          "matchScore": 0.95,
+          "localTimeZone": "Asia/Kolkata",
+          "commonInterests": ["travel", "local-culture", "sightseeing"],
+          "locationContext": {
+            "city": "Mumbai",
+            "country": "India",
+            "landmarks": ["Gateway of India", "Marine Drive"]
+          }
+        }
+      ]
+    }
+  `;
 
+  try {
+    const result = await this.getAICompletion(
+      systemPrompt,
+      JSON.stringify({
+        location: userLocation,
+        preferences: userPreferences,
+        timestamp: new Date().toISOString()
+      })
+    );
+
+    // Validate response
+    if (!result.recommendations || !Array.isArray(result.recommendations)) {
+      throw new Error('Invalid AI response: "recommendations" must be an array');
+    }
+
+    // Validate each recommendation
+    result.recommendations.forEach((rec: any, index: number) => {
+      if (!rec.roomId || !rec.roomName || !rec.category || !rec.localTimeZone ||
+          typeof rec.participantCount !== 'number' || typeof rec.distance !== 'number' ||
+          typeof rec.matchScore !== 'number' || !Array.isArray(rec.commonInterests) ||
+          !rec.locationContext || !rec.locationContext.city || !rec.locationContext.country ||
+          !Array.isArray(rec.locationContext.landmarks)) {
+        throw new Error(`Invalid recommendation at index ${index}: Missing or invalid fields`);
+      }
+    });
+
+    return result.recommendations as ChatRecommendation[];
+  } catch (error) {
+    console.error('Error generating chat recommendations:', error);
+
+    // Try free LLM as fallback
     try {
-      const result = await this.getAICompletion(
-        systemPrompt,
-        JSON.stringify({
-          location: userLocation,
-          preferences: userPreferences,
-          timestamp: new Date().toISOString()
-        })
-      );
+      const fallbackResult = await this.getFreeLLMCompletion(systemPrompt, JSON.stringify({
+        location: userLocation,
+        preferences: userPreferences,
+        timestamp: new Date().toISOString()
+      }));
 
-      return result.recommendations || [];
-    } catch (error) {
-      console.error('Error generating chat recommendations:', error);
-      // Return some fallback recommendations
+      if (!fallbackResult.recommendations || !Array.isArray(fallbackResult.recommendations)) {
+        throw new Error('Invalid fallback response: "recommendations" must be an array');
+      }
+
+      return fallbackResult.recommendations as ChatRecommendation[];
+    } catch (fallbackError) {
+      console.error('Fallback LLM failed:', fallbackError);
+      // Return minimal valid fallback
       return [{
         roomId: 'local-hub',
         roomName: 'Local Travel Hub',
@@ -2374,10 +2462,52 @@ export class AIService {
           city: 'Nearby',
           country: 'Current Location',
           landmarks: ['Popular Destinations']
-                }
+        }
       }];
     }
   }
+}
+
+
+  // async getChatRecommendations(
+  //   userLocation: { latitude: number; longitude: number },
+  //   userPreferences?: any
+  // ): Promise<ChatRecommendation[]> {
+  //   const systemPrompt = `Generate location-aware chat room recommendations for a user.
+  //   Consider local context, time zones, and user preferences to suggest relevant chat rooms.
+  //   Response should be in JSON format with an array of recommendations.`;
+
+  //   try {
+  //     const result = await this.getAICompletion(
+  //       systemPrompt,
+  //       JSON.stringify({
+  //         location: userLocation,
+  //         preferences: userPreferences,
+  //         timestamp: new Date().toISOString()
+  //       })
+  //     );
+
+  //     return result.recommendations || [];
+  //   } catch (error) {
+  //     console.error('Error generating chat recommendations:', error);
+  //     // Return some fallback recommendations
+  //     return [{
+  //       roomId: 'local-hub',
+  //       roomName: 'Local Travel Hub',
+  //       category: 'general',
+  //       participantCount: 12,
+  //       distance: 0,
+  //       matchScore: 0.95,
+  //       localTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  //       commonInterests: ['travel', 'local-culture', 'sightseeing'],
+  //       locationContext: {
+  //         city: 'Nearby',
+  //         country: 'Current Location',
+  //         landmarks: ['Popular Destinations']
+  //               }
+  //     }];
+  //   }
+  // }
 }
 
 type PackingItem = {

@@ -2358,7 +2358,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
   //     });
   //   }
   // });
-  
+
+
+
+// In-memory cache for image URLs (consider Redis or file-based cache for production)
+const imageCache = new Map();
+
+app.post('/api/background-image', async (req, res) => {
+  try {
+    const { travelStyle } = req.body;
+
+    console.log('Background image request:', { travelStyle });
+
+    if (!travelStyle || typeof travelStyle !== 'string') {
+      return res.status(400).json({
+        error: 'Invalid travel style',
+        imageUrl: '/fallback-background.jpg',
+      });
+    }
+
+    // Check cache
+    const cacheKey = `background-${travelStyle}`;
+    if (imageCache.has(cacheKey)) {
+      console.log('Serving from cache:', cacheKey);
+      return res.json({ imageUrl: imageCache.get(cacheKey) });
+    }
+
+    // Define image prompts for each travel style
+    const prompts = {
+      adventure: 'A vibrant mountain landscape with rugged peaks and a clear sky, travel adventure theme, high resolution',
+      luxury: 'A luxurious beach resort with elegant decor and a sunset view, travel luxury theme, high resolution',
+      budget: 'A cozy budget hostel in a bustling city market, travel budget theme, high resolution',
+      family: 'A fun family-friendly theme park with colorful attractions, travel family theme, high resolution',
+      cultural: 'An ancient cultural city with historic architecture and vibrant markets, travel cultural theme, high resolution',
+    };
+
+    const prompt = prompts[travelStyle.toLowerCase()] || 'A scenic travel landscape, high resolution';
+
+    // Call OpenAI DALL·E API
+    const response = await openai.images.generate({
+      prompt,
+      n: 1,
+      size: '1024x1024',
+      response_format: 'url',
+    });
+
+    const imageUrl = response.data[0].url;
+
+    // Cache the image URL
+    imageCache.set(cacheKey, imageUrl);
+    console.log('Generated new image:', cacheKey);
+
+    res.json({ imageUrl });
+  } catch (error) {
+    console.error('Background image endpoint error:', error);
+    res.status(500).json({
+      error: 'Failed to generate background image',
+      imageUrl: '/fallback-background.jpg',
+    });
+  }
+});
 
   app.post("/api/chatbot", async (req, res) => {
     try {
@@ -3533,6 +3592,166 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
     });
+
+app.post("/api/preferences", async (req: any, res: any) => {
+  try {
+    const {
+      preferredClass,
+      budget,
+      cuisinePreferences,
+      travelStyle,
+      favoriteDestinations,
+      accommodationPreferences,
+      interests,
+      transportPreferences,
+      climatePreference,
+      tripDurationPreference,
+      userId,
+    } = req.body;
+
+    // Validate userId
+    if (!userId || isNaN(userId) || userId <= 0) {
+      return res.status(400).json({ message: "Valid userId is required" });
+    }
+
+    // Check if user exists
+    const userExists = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.id, Number(userId)))
+      .limit(1);
+    if (!userExists.length) {
+      return res.status(400).json({ message: "User does not exist" });
+    }
+
+    // Validation (commented to match your code)
+    /*
+    if (budget && (isNaN(budget) || budget < 0)) {
+      return res.status(400).json({ message: "Budget must be a positive number" });
+    }
+    if (preferredClass && !["economy", "premium_economy", "business", "first"].includes(preferredClass)) {
+      return res.status(400).json({ message: "Invalid flight class" });
+    }
+    if (climatePreference && !["warm", "cold", "moderate", "tropical"].includes(climatePreference)) {
+      return res.status(400).json({ message: "Invalid climate preference" });
+    }
+    if (tripDurationPreference && !["weekend", "week", "twoWeeks", "longTerm"].includes(tripDurationPreference)) {
+      return res.status(400).json({ message: "Invalid trip duration" });
+    }
+    const arrayFields = {
+      cuisinePreferences,
+      travelStyle,
+      favoriteDestinations,
+      accommodationPreferences,
+      interests,
+      transportPreferences,
+    };
+    for (const [field, value] of Object.entries(arrayFields)) {
+      if (value && (!Array.isArray(value) || value.some((item: any) => typeof item !== "string"))) {
+        return res.status(400).json({ message: `${field} must be an array of strings` });
+      }
+    }
+    */
+
+    // Upsert preferences
+    const query = db
+      .insert(schema.userPreferences)
+      .values({
+        user_id: Number(userId),
+        phone_number: null,
+        preferred_class: preferredClass || null,
+        budget: budget ? Number(budget) : null,
+        cuisine_preferences: cuisinePreferences || null,
+        travel_style: travelStyle || null,
+        favorite_destinations: favoriteDestinations || null,
+        accommodation_preferences: accommodationPreferences || null,
+        interests: interests || null,
+        transport_preferences: transportPreferences || null,
+        climate_preference: climatePreference || null,
+        trip_duration_preference: tripDurationPreference || null,
+      })
+      .onConflictDoUpdate({
+        target: schema.userPreferences.user_id,
+        set: {
+          phone_number: null,
+          preferred_class: preferredClass || null,
+          budget: budget ? Number(budget) : null,
+          cuisine_preferences: cuisinePreferences || null,
+          travel_style: travelStyle || null,
+          favorite_destinations: favoriteDestinations || null,
+          accommodation_preferences: accommodationPreferences || null,
+          interests: interests || null,
+          transport_preferences: transportPreferences || null,
+          climate_preference: climatePreference || null,
+          trip_duration_preference: tripDurationPreference || null,
+        },
+      });
+
+       // Log SQL query
+    console.log("Generated SQL:", query.toSQL());
+
+    // Execute query
+    await query;
+
+    res.status(200).json({ message: "Preferences saved successfully" });
+  } catch (error) {
+    console.error("Error saving preferences:", error);
+    res.status(500).json({ message: "Failed to save preferences" });
+  }
+});
+
+// GET /api/preferences
+app.get("/api/preferences", async (req: any, res: any) => {
+  try {
+    const { userId } = req.query;
+
+    // Validate userId
+    if (!userId || isNaN(userId) || Number(userId) <= 0) {
+      return res.status(400).json({ message: "Valid userId is required" });
+    }
+
+    // Check if user exists
+    const userExists = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.id, Number(userId)))
+      .limit(1);
+    if (!userExists.length) {
+      return res.status(400).json({ message: "User does not exist" });
+    }
+
+    // Fetch preferences
+    const preferences = await db
+      .select({
+        preferredClass: schema.userPreferences.preferred_class,
+        budget: schema.userPreferences.budget,
+        cuisinePreferences: schema.userPreferences.cuisine_preferences,
+        travelStyle: schema.userPreferences.travel_style,
+        favoriteDestinations: schema.userPreferences.favorite_destinations,
+        accommodationPreferences: schema.userPreferences.accommodation_preferences,
+        interests: schema.userPreferences.interests,
+        transportPreferences: schema.userPreferences.transport_preferences,
+        climatePreference: schema.userPreferences.climate_preference,
+        tripDurationPreference: schema.userPreferences.trip_duration_preference,
+      })
+      .from(schema.userPreferences)
+      .where(eq(schema.userPreferences.user_id, Number(userId)))
+      .limit(1);
+
+    console.log("Fetched preferences:", preferences);
+
+    // Return preferences or empty object
+    if (preferences.length) {
+      return res.status(200).json(preferences[0]);
+    } else {
+      return res.status(200).json({});
+    }
+  } catch (error) {
+    console.error("Error fetching preferences:", error);
+    res.status(500).json({ message: "Failed to fetch preferences" });
+  }
+});
+
 
     // Register trip inspiration routes
     registerTripInspirationRoutes(app);

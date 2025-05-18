@@ -39,89 +39,193 @@ const categories = [
 const durations = ["weekend", "week", "two weeks", "month"];
 
 // Generate a random trip inspiration using OpenAI or fallback to curated content
-const generateTripInspiration = async (category?: string, preference?: string): Promise<TripInspiration> => {
-  const randomCountry = countries[Math.floor(Math.random() * countries.length)];
-  const randomCategory = category || categories[Math.floor(Math.random() * categories.length)];
-  const randomDuration = durations[Math.floor(Math.random() * durations.length)];
+// const generateTripInspiration = async (category?: string, preference?: string): Promise<TripInspiration> => {
+//   const randomCountry = countries[Math.floor(Math.random() * countries.length)];
+//   const randomCategory = category || categories[Math.floor(Math.random() * categories.length)];
+//   const randomDuration = durations[Math.floor(Math.random() * durations.length)];
   
-  try {
-    // Try OpenAI first for personalized suggestions
-    if (process.env.OPENAI_API_KEY) {
-      console.log('Using OpenAI for trip inspiration');
-      const prompt = `Generate a detailed travel inspiration for a ${randomDuration} trip to ${randomCountry} focusing on ${randomCategory} experiences${preference ? ' with preference for ' + preference : ''}.
-        Include destination name, brief description, 5 activities, budget information (range and per day cost), best time to visit (months),
-        transportation options, 3 accommodation suggestions, 3 local cuisine recommendations, and 3 cultural tips.
-        Format as JSON matching this structure exactly:
-        {
-          "destination": "string",
-          "description": "string",
-          "activities": ["string"],
-          "budget": {
-            "currency": "string",
-            "range": {
-              "min": number,
-              "max": number
-            },
-            "perDay": number
-          },
-          "bestTimeToVisit": ["string"],
-          "transportationOptions": ["string"],
-          "accommodationSuggestions": ["string"],
-          "localCuisine": ["string"],
-          "culturalTips": ["string"]
-        }`;
+//   try {
+//     // Try OpenAI first for personalized suggestions
+//     if (process.env.OPENAI_API_KEY) {
+//       console.log('Using OpenAI for trip inspiration');
+//       const prompt = `Generate a detailed travel inspiration for a ${randomDuration} trip to ${randomCountry} focusing on ${randomCategory} experiences${preference ? ' with preference for ' + preference : ''}.
+//         Include destination name, brief description, 5 activities, budget information (range and per day cost), best time to visit (months),
+//         transportation options, 3 accommodation suggestions, 3 local cuisine recommendations, and 3 cultural tips.
+//         Format as JSON matching this structure exactly:
+//         {
+//           "destination": "string",
+//           "description": "string",
+//           "activities": ["string"],
+//           "budget": {
+//             "currency": "string",
+//             "range": {
+//               "min": number,
+//               "max": number
+//             },
+//             "perDay": number
+//           },
+//           "bestTimeToVisit": ["string"],
+//           "transportationOptions": ["string"],
+//           "accommodationSuggestions": ["string"],
+//           "localCuisine": ["string"],
+//           "culturalTips": ["string"]
+//         }`;
 
-      const response = await axios.post(
-        'https://api.openai.com/v1/chat/completions',
-        {
-          model: 'gpt-4o',
-          messages: [
-            { role: 'system', content: 'You are a travel expert who creates detailed travel inspirations in JSON format with accurate and helpful information.' },
-            { role: 'user', content: prompt }
-          ],
-          temperature: 0.7,
-          max_tokens: 1000
-        },
-        {
-          headers: {
-            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-            'Content-Type': 'application/json'
+//       const response = await axios.post(
+//         'https://api.openai.com/v1/chat/completions',
+//         {
+//           model: 'gpt-4o',
+//           messages: [
+//             { role: 'system', content: 'You are a travel expert who creates detailed travel inspirations in JSON format with accurate and helpful information.' },
+//             { role: 'user', content: prompt }
+//           ],
+//           temperature: 0.7,
+//           max_tokens: 1000
+//         },
+//         {
+//           headers: {
+//             'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+//             'Content-Type': 'application/json'
+//           }
+//         }
+//       );
+
+//       const content = response.data.choices[0].message.content;
+      
+//       try {
+//         // Extract JSON from the response
+//         const jsonMatch = content.match(/\{[\s\S]*\}/);
+//         if (jsonMatch) {
+//           const jsonContent = jsonMatch[0];
+//           const parsedData = JSON.parse(jsonContent);
+          
+//           // Get a relevant image URL using Unsplash API
+//           const imageUrl = await getDestinationImage(parsedData.destination, randomCategory);
+          
+//           return {
+//             ...parsedData,
+//             imageUrl
+//           };
+//         }
+//       } catch (parseError) {
+//         console.error('Error parsing OpenAI response:', parseError);
+//         // Continue to fallback
+//       }
+//     }
+    
+//     // Fallback to curated content
+//     console.log('Using fallback for trip inspiration');
+//     return generateFallbackInspiration(randomCountry, randomCategory, randomDuration);
+    
+//   } catch (error) {
+//     console.error('Error generating trip inspiration:', error);
+//     // Fallback to curated content
+//     return generateFallbackInspiration(randomCountry, randomCategory, randomDuration);
+//   }
+// };
+
+// Generate multiple trip inspirations
+const generateMultipleTripInspirations = async (
+  count: number,
+  category?: string,
+  preference?: string
+): Promise<TripInspiration[]> => {
+  // Select unique random countries
+  const shuffledCountries = [...countries].sort(() => Math.random() - 0.5);
+  const selectedCountries = shuffledCountries.slice(0, count);
+
+  // Use provided category or select a random one (same for all inspirations)
+  const selectedCategory = category || categories[Math.floor(Math.random() * categories.length)];
+  const randomDuration = durations[Math.floor(Math.random() * durations.length)];
+
+  // Generate inspirations for each country
+  const inspirations = await Promise.all(
+    selectedCountries.map(async (country) => {
+      try {
+        if (process.env.OPENAI_API_KEY) {
+          console.log(`Using OpenAI for trip inspiration to ${country}`);
+          const prompt = `Generate a detailed travel inspiration for a ${randomDuration} trip to ${country} focusing on ${selectedCategory} experiences${preference ? ' with preference for ' + preference : ''}.
+            Include destination name, brief description, 5 activities, budget information (range and per day cost), best time to visit (months),
+            transportation options, 3 accommodation suggestions, 3 local cuisine recommendations, and 3 cultural tips.
+            Format as JSON matching this structure exactly:
+            {
+              "destination": "string",
+              "description": "string",
+              "activities": ["string"],
+              "budget": {
+                "currency": "string",
+                "range": {
+                  "min": number,
+                  "max": number
+                },
+                "perDay": number
+              },
+              "bestTimeToVisit": ["string"],
+              "transportationOptions": ["string"],
+              "accommodationSuggestions": ["string"],
+              "localCuisine": ["string"],
+              "culturalTips": ["string"]
+            }`;
+
+          const response = await axios.post(
+            'https://api.openai.com/v1/chat/completions',
+            {
+              model: 'gpt-4o',
+              messages: [
+                {
+                  role: 'system',
+                  content:
+                    'You are a travel expert who creates detailed travel inspirations in JSON format with accurate and helpful information.',
+                },
+                { role: 'user', content: prompt },
+              ],
+              temperature: 0.7,
+              max_tokens: 1000,
+            },
+            {
+              headers: {
+                Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+                'Content-Type': 'application/json',
+              },
+            }
+          );
+
+          const content = response.data.choices[0].message.content;
+
+          try {
+            // Extract JSON from the response
+            const jsonMatch = content.match(/\{[\s\S]*\}/);
+            if (jsonMatch) {
+              const jsonContent = jsonMatch[0];
+              const parsedData = JSON.parse(jsonContent);
+
+              // Get a relevant image URL using Unsplash API
+              const imageUrl = await getDestinationImage(parsedData.destination, selectedCategory);
+
+              return {
+                ...parsedData,
+                imageUrl,
+              };
+            }
+          } catch (parseError) {
+            console.error(`Error parsing OpenAI response for ${country}:`, parseError);
+            // Fallback to curated content
+            return generateFallbackInspiration(country, selectedCategory, randomDuration);
           }
         }
-      );
 
-      const content = response.data.choices[0].message.content;
-      
-      try {
-        // Extract JSON from the response
-        const jsonMatch = content.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const jsonContent = jsonMatch[0];
-          const parsedData = JSON.parse(jsonContent);
-          
-          // Get a relevant image URL using Unsplash API
-          const imageUrl = await getDestinationImage(parsedData.destination, randomCategory);
-          
-          return {
-            ...parsedData,
-            imageUrl
-          };
-        }
-      } catch (parseError) {
-        console.error('Error parsing OpenAI response:', parseError);
-        // Continue to fallback
+        // Fallback to curated content if no OpenAI key
+        console.log(`Using fallback for trip inspiration to ${country}`);
+        return generateFallbackInspiration(country, selectedCategory, randomDuration);
+      } catch (error) {
+        console.error(`Error generating trip inspiration for ${country}:`, error);
+        // Fallback to curated content
+        return generateFallbackInspiration(country, selectedCategory, randomDuration);
       }
-    }
-    
-    // Fallback to curated content
-    console.log('Using fallback for trip inspiration');
-    return generateFallbackInspiration(randomCountry, randomCategory, randomDuration);
-    
-  } catch (error) {
-    console.error('Error generating trip inspiration:', error);
-    // Fallback to curated content
-    return generateFallbackInspiration(randomCountry, randomCategory, randomDuration);
-  }
+    })
+  );
+
+  return inspirations;
 };
 
 const getDestinationImage = async (destination: string, category: string): Promise<string> => {
@@ -298,21 +402,41 @@ export const registerTripInspirationRoutes = (app: Express) => {
   });
 
   // Get a random trip inspiration
-  app.get('/api/trip-inspiration/random', async (req: Request, res: Response) => {
-    try {
-      const parsedQuery = inspirationQuerySchema.safeParse(req.query);
+  // app.get('/api/trip-inspiration/random', async (req: Request, res: Response) => {
+  //   try {
+  //     const parsedQuery = inspirationQuerySchema.safeParse(req.query);
       
-      if (!parsedQuery.success) {
-        return res.status(400).json({ error: 'Invalid query parameters' });
-      }
+  //     if (!parsedQuery.success) {
+  //       return res.status(400).json({ error: 'Invalid query parameters' });
+  //     }
       
-      const { category, preference } = parsedQuery.data;
-      const inspiration = await generateTripInspiration(category, preference);
+  //     const { category, preference } = parsedQuery.data;
+  //     const inspiration = await generateTripInspiration(category, preference);
       
-      res.json(inspiration);
-    } catch (error) {
-      console.error('Error in trip inspiration route:', error);
-      res.status(500).json({ error: 'Failed to generate trip inspiration' });
+  //     res.json(inspiration);
+  //   } catch (error) {
+  //     console.error('Error in trip inspiration route:', error);
+  //     res.status(500).json({ error: 'Failed to generate trip inspiration' });
+  //   }
+  // });
+  // Assuming TypeScript with Express
+app.get('/api/trip-inspiration/random', async (req: Request, res: Response) => {
+  try {
+    const parsedQuery = inspirationQuerySchema.safeParse(req.query);
+
+    if (!parsedQuery.success) {
+      return res.status(400).json({ error: 'Invalid query parameters' });
     }
-  });
+
+    const { category, preference } = parsedQuery.data;
+
+    // Generate three trip inspirations
+    const inspirations = await generateMultipleTripInspirations(3, category, preference);
+
+    res.json(inspirations);
+  } catch (error) {
+    console.error('Error in trip inspiration route:', error);
+    res.status(500).json({ error: 'Failed to generate trip inspirations' });
+  }
+});
 };

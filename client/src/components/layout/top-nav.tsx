@@ -40,7 +40,7 @@ interface NavItem {
 
 export function TopNav() {
   const [location] = useLocation();
-  const { user, logout } = useAuth();
+  const { user, logoutMutation } = useAuth(); // Use logoutMutation instead of logout
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems: NavItem[] = [
@@ -52,7 +52,7 @@ export function TopNav() {
     { icon: BookMarked, label: 'Trip Planner', href: '/trip-planner/complete' },
     { icon: Sparkles, label: 'Inspiration', href: '/inspiration' },
     { icon: Headphones, label: 'Soundtrack', href: '/soundtrack' },
-    { icon: MessageSquare, label: 'Chat', href: '/chatbot' }
+    { icon: MessageSquare, label: 'Chat', href: '/chatbot' },
   ];
 
   return (
@@ -70,15 +70,19 @@ export function TopNav() {
         <nav className="hidden md:flex items-center space-x-4 lg:space-x-6 flex-1">
           {navItems.map((item) => (
             <Link key={item.href} href={item.href}>
-              <a className={`flex items-center text-sm font-medium transition-colors ${
-                location === item.href 
-                  ? 'text-primary'
-                  : 'text-muted-foreground hover:text-primary'
-              }`}>
+              <a
+                className={`flex items-center text-sm font-medium transition-colors ${
+                  location === item.href
+                    ? 'text-primary'
+                    : 'text-muted-foreground hover:text-primary'
+                }`}
+              >
                 <item.icon className="h-4 w-4 mr-1" />
                 {item.label}
                 {item.isNew && (
-                  <Badge variant="outline" className="ml-1 bg-primary/10 text-[9px] py-0 h-4">NEW</Badge>
+                  <Badge variant="outline" className="ml-1 bg-primary/10 text-[9px] py-0 h-4">
+                    NEW
+                  </Badge>
                 )}
               </a>
             </Link>
@@ -116,7 +120,9 @@ export function TopNav() {
               <DropdownMenuItem>
                 <div className="flex flex-col">
                   <span className="font-medium">Trip reminder</span>
-                  <span className="text-xs text-muted-foreground">Your trip to Paris is in 3 days</span>
+                  <span className="text-xs text-muted-foreground">
+                    Your trip to Paris is in 3 days
+                  </span>
                 </div>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -146,9 +152,12 @@ export function TopNav() {
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={logout}>
+              <DropdownMenuItem
+                onClick={() => logoutMutation.mutate()}
+                disabled={logoutMutation.isPending}
+              >
                 <LogOut className="mr-2 h-4 w-4" />
-                <span>Log out</span>
+                <span>{logoutMutation.isPending ? 'Logging out...' : 'Log out'}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -171,7 +180,9 @@ export function TopNav() {
                 <item.icon className="h-5 w-5 mr-3" />
                 {item.label}
                 {item.isNew && (
-                  <Badge variant="outline" className="ml-2 bg-primary/10 text-[9px] py-0 h-4">NEW</Badge>
+                  <Badge variant="outline" className="ml-2 bg-primary/10 text-[9px] py-0 h-4">
+                    NEW
+                  </Badge>
                 )}
               </a>
             </Link>
