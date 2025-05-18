@@ -580,7 +580,7 @@ import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { BudgetBreakdown } from "@/components/ui/budget-visualization";
 import { useLocation } from "wouter";
-import SlideshowBackground from "@/components/ui/SlideshowBackground"; // Import SlideshowBackground
+import SlideshowBackground from "@/components/ui/slideshowbackground"; // Import SlideshowBackground
 
 export default function ProfilePage() {
   const { user } = useAuth();
