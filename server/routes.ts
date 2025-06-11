@@ -44,6 +44,7 @@ const stripe = process.env.STRIPE_SECRET_KEY ?
     apiVersion: "2023-10-16"
   }) : null;
 
+
 export async function registerRoutes(app: Express): Promise<Server> {
   console.log('Starting server initialization...');
   const httpServer = createServer(app);
@@ -623,54 +624,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Add OTP routes
   app.post("/api/send-otp", async (req, res) => {
     try {
-      const { phone_number, email, recipient } = req.body;
-      
-      // Support both legacy phone_number and new unified recipient parameter
-      const actualRecipient = recipient || phone_number || email;
+    let { email, phone_number } = req.body;
 
-      if (!actualRecipient) {
-        return res.status(400).json({
-          success: false,
-          message: 'Email or phone number is required'
-        });
-      }
-
-      console.log('Sending OTP to:', actualRecipient);
-      const result = await otpService.sendOTP(actualRecipient);
-
-      if (result.success) {
-        // If we're in test mode, the OTP will be included in the message
-        if (process.env.NODE_ENV !== 'production' && 
-            result.message && 
-            result.message.includes('Test mode active')) {
-          
-          // Extract the OTP code from the message
-          const otpMatch = result.message.match(/Code is: (\d+)/);
-          const testOtp = otpMatch ? otpMatch[1] : null;
-          
-          return res.json({
-            ...result,
-            isTestMode: true,
-            testOtp: testOtp,
-            channel: actualRecipient.includes('@') ? 'email' : 'phone',
-            development_note: 'This is a TEST OTP code shown only in development mode'
-          });
-        }
-        
-        res.json({
-          ...result,
-          channel: actualRecipient.includes('@') ? 'email' : 'phone'
-        });
-      } else {
-        res.status(400).json(result);
-      }
-    } catch (error) {
-      console.error('OTP send error:', error);
-      res.status(500).json({
+    if (!email && !phone_number) {
+      return res.status(400).json({
         success: false,
-        message: error instanceof Error ? error.message : 'Failed to send verification code'
+        message: 'At least one of email or phone number is required',
       });
     }
+
+    // Format phone number to E.164 if provided (assuming India country code +91)
+    if (phone_number) {
+      // Remove any non-digit characters
+      phone_number = phone_number.replace(/\D/g, '');
+      // Add +91 if not already in E.164 format
+      if (!phone_number.startsWith('+')) {
+        phone_number = `+91${phone_number}`;
+      }
+    }
+
+    console.log('Sending OTP to:', { email, phone_number });
+    const result = await otpService.sendOTP(email, phone_number);
+
+    if (result.success) {
+      // Handle test mode
+      if (process.env.NODE_ENV !== 'production' && result.message?.includes('Test mode active')) {
+        // Extract OTP from message
+        const otpMatch = result.message.match(/Code is: (\d+)/);
+        const testOtp = otpMatch ? otpMatch[1] : null;
+
+        return res.json({
+          ...result,
+          isTestMode: true,
+          testOtp,
+          development_note: 'This is a TEST OTP code shown only in development mode',
+        });
+      }
+
+      return res.json(result);
+    } else {
+      return res.status(400).json(result);
+    }
+  } catch (error) {
+    console.error('OTP send error:', error);
+    return res.status(500).json({
+      success: false,
+      message: error instanceof Error ? error.message : 'Failed to send verification code',
+    });
+  }
   });
 
   // For backward compatibility - redirect to the new endpoint

@@ -48,10 +48,10 @@ export function TopNav() {
     { icon: Hotel, label: 'Hotels', href: '/hotels' },
     { icon: Car, label: 'Rides', href: '/rides' },
     { icon: Utensils, label: 'Dining', href: '/dining' },
-    { icon: Map, label: 'Destination Guide', href: '/destinations/explore', isNew: true },
+    // { icon: Map, label: 'Destination Guide', href: '/destinations/explore', isNew: true },
     { icon: BookMarked, label: 'Trip Planner', href: '/trip-planner/complete' },
     { icon: Sparkles, label: 'Inspiration', href: '/inspiration' },
-    { icon: Headphones, label: 'Soundtrack', href: '/soundtrack' },
+    // { icon: Headphones, label: 'Soundtrack', href: '/soundtrack' },
     { icon: MessageSquare, label: 'Chat', href: '/chatbot' },
   ];
 

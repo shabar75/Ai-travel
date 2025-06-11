@@ -951,8 +951,8 @@ export default function ProfilePage() {
                               </FormControl>
                               <SelectContent>
                                 <SelectItem value="weekend">Weekend Getaway</SelectItem>
-                                <SelectItem value="week">1 Week</SelectItem>
-                                <SelectItem value="twoWeeks">2 Weeks</SelectItem>
+                                <SelectItem value="1-week">1 Week</SelectItem>
+                                <SelectItem value="2-Weeks">2 Weeks</SelectItem>
                                 <SelectItem value="longTerm">Long Term</SelectItem>
                               </SelectContent>
                             </Select>

@@ -298,8 +298,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     onSuccess: (user: SelectUser) => {
       queryClient.setQueryData(["/api/user"], user);
       toast({
-        title: "Registration successful",
-        description: "Welcome to our platform!",
+        title: "User registered"
       });
     },
     onError: (error: Error) => {

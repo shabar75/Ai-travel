@@ -679,7 +679,7 @@ export default function AuthPage() {
   const { user, loginMutation, registerMutation, googleLoginMutation } = useAuth();
   const [location, setLocation] = useLocation();
   const [showOTPDialog, setShowOTPDialog] = useState(false);
-  const [recipientValue, setRecipientValue] = useState("");
+  const [recipientValue, setRecipientValue] = useState<{ email?: string; phone_number?: string }>({});
   const [isVerified, setIsVerified] = useState(false);
   const [verificationMethod, setVerificationMethod] = useState<"email" | "phone">("email");
   const { toast } = useToast();
@@ -690,7 +690,7 @@ export default function AuthPage() {
       googleLoginMutation.mutate(undefined, {
         onSuccess: (userData) => {
           if (userData) {
-            setLocation("/"); // Navigate to home after successful login
+            setLocation("/");
           } else {
             toast({
               title: "Google Login Failed",
@@ -739,13 +739,13 @@ export default function AuthPage() {
   const [testOtp, setTestOtp] = useState<string | null>(null);
 
   const sendOTPMutation = useMutation({
-    mutationFn: async (recipient: string) => {
+    mutationFn: async ({ email, phone_number }: { email?: string; phone_number?: string }) => {
       const response = await fetch("/api/send-otp", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ recipient }),
+        body: JSON.stringify({ email, phone_number }),
       });
       if (!response.ok) {
         const error = await response.json();
@@ -764,7 +764,7 @@ export default function AuthPage() {
       } else {
         toast({
           title: "Verification Code Sent",
-          description: "Please check your phone for the verification code.",
+          description: `Please check your ${data.channels?.join(" and ") || "email/phone"} for the verification code.`,
         });
         setTestOtp(null);
       }
@@ -801,13 +801,7 @@ export default function AuthPage() {
       });
       setIsVerified(true);
       setShowOTPDialog(false);
-
-      const formData = form.getValues();
-      registerMutation.mutate(formData, {
-        onSuccess: () => {
-          setLocation("/profile");
-        },
-      });
+      setLocation("/profile"); // Redirect to profile after verification
     },
     onError: (error: Error) => {
       toast({
@@ -818,22 +812,58 @@ export default function AuthPage() {
     },
   });
 
-  const handleVerification = (recipient: string) => {
-    if (!recipient) {
+  const handleRegister = async () => {
+    const formData = form.getValues();
+    const email = formData.username;
+    const phone_number = formData.phone_number;
+
+    if (!email && !phone_number) {
       toast({
         title: "Email or Phone Required",
-        description: "Please enter an email address or phone number to proceed.",
+        description: "Please enter at least one of email or phone number to proceed.",
         variant: "destructive",
       });
       return;
     }
-    setRecipientValue(recipient);
-    sendOTPMutation.mutate(recipient);
+
+    // Set verification method based on provided inputs
+    setVerificationMethod(email && !phone_number ? "email" : "phone");
+    setRecipientValue({ email, phone_number });
+
+    // Step 1: Register the user
+    try {
+      await registerMutation.mutateAsync(formData, {
+        onSuccess: () => {
+          // Step 2: Send OTP after successful registration
+          sendOTPMutation.mutate({ email, phone_number });
+        },
+        onError: (error: Error) => {
+          toast({
+            title: "Registration Failed",
+            description: error.message || "Failed to create account.",
+            variant: "destructive",
+          });
+        },
+      });
+    } catch (error) {
+      console.error("Registration error:", error);
+    }
   };
 
   const handleVerifyOTP = (data: { otp: string }) => {
+    const { email, phone_number } = recipientValue;
+    const recipient = verificationMethod === "email" ? email : phone_number;
+    if (!recipient) {
+      toast({
+        title: "Verification Error",
+        description: "No recipient specified for verification.",
+        variant: "destructive",
+      });
+      return;
+    }
+    // Step 3: Verify OTP
     verifyOTPMutation.mutate({
-      recipient: recipientValue,
+      recipient,
       otp: data.otp,
     });
   };
@@ -1005,7 +1035,7 @@ export default function AuthPage() {
                       <div className="space-y-3">
                         <Button
                           onClick={() => {
-                            window.location.href = "/auth/google"; // Initiate Google OAuth flow
+                            window.location.href = "/auth/google";
                           }}
                           variant="outline"
                           className="w-full h-14 flex items-center justify-center gap-4 bg-white hover:bg-gray-50 border-2 border-gray-200 hover:border-[#4285F4] transition-all duration-300 transform hover:scale-[1.02] shadow-md hover:shadow-lg"
@@ -1055,7 +1085,10 @@ export default function AuthPage() {
 
                   <TabsContent value="register">
                     <Form {...form}>
-                      <form className="space-y-4">
+                      <form
+                        onSubmit={form.handleSubmit(handleRegister)}
+                        className="space-y-4"
+                      >
                         <FormField
                           control={form.control}
                           name="username"
@@ -1118,24 +1151,24 @@ export default function AuthPage() {
                           )}
                         />
                         <Button
-                          type="button"
+                          type="submit"
                           className="w-full h-12 bg-[#006CE4] hover:bg-[#003580] transition-all duration-300 transform hover:scale-[1.02] shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
-                          onClick={() => handleVerification(form.getValues("username"))}
                           disabled={
+                            registerMutation.isPending ||
                             sendOTPMutation.isPending ||
                             verifyOTPMutation.isPending ||
-                            !form.getValues("username")
+                            (!form.getValues("username") && !form.getValues("phone_number"))
                           }
                         >
-                          {sendOTPMutation.isPending ? (
+                          {registerMutation.isPending ? (
                             <>
                               <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                              Sending Code...
+                              Creating Account...
                             </>
                           ) : (
                             <>
                               <Mail className="w-5 h-5 mr-2" />
-                              Verify & Create Account
+                              Create Account
                             </>
                           )}
                         </Button>
@@ -1154,7 +1187,7 @@ export default function AuthPage() {
           <DialogHeader>
             <DialogTitle>{verificationMethod === "email" ? "Email" : "Phone"} Verification</DialogTitle>
             <DialogDescription>
-              Enter the verification code sent to your {verificationMethod === "email" ? "email" : "phone"} {recipientValue}
+              Enter the verification code sent to your {verificationMethod === "email" ? "email" : "phone"} {recipientValue.email || recipientValue.phone_number}
             </DialogDescription>
             {testOtp && (
               <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-md">
@@ -1211,7 +1244,10 @@ export default function AuthPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => handleVerification(recipientValue)}
+                  onClick={() => {
+                    const { email, phone_number } = recipientValue;
+                    sendOTPMutation.mutate({ email, phone_number });
+                  }}
                   disabled={sendOTPMutation.isPending}
                   className="hover:bg-gray-50/80 border-2"
                 >
@@ -1246,4 +1282,3 @@ export default function AuthPage() {
     </div>
   );
 }
-

@@ -390,7 +390,9 @@ export async function setupAuth(app: Express) {
         const userData = {
           ...req.body,
           password: hashedPassword,
-          phone_verified: req.body.phone_number ? true : false // Mark as verified if we came from OTP flow
+          phone_verified: false,
+          email_verified: false,
+          email: req.body.username
         };
 
         const newUser = await storage.createUser(userData);

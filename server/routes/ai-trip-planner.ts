@@ -147,6 +147,172 @@ async function generateAITripPlan(
 }
 
 // Function to generate trip plan using OpenAI
+// async function generateWithOpenAI(
+//   destination: string,
+//   startDate: string,
+//   endDate: string,
+//   pace: string,
+//   tripType: string,
+//   interests: string[],
+//   meetingDetails?: {
+//     time: string;
+//     duration: number;
+//     attendees: number;
+//     date: string;
+//   },
+//   travelPrompt: string,
+// ): Promise<TripPlan> {
+//   // Calculate the number of days
+//   const start = new Date(startDate);
+//   const end = new Date(endDate);
+//   const numberOfDays = differenceInDays(end, start) + 1;
+
+//   console.log('meetingDetails type:', typeof meetingDetails);
+// console.log('meetingDetails:', meetingDetails);
+
+  
+// // Create a prompt for OpenAI based on the trip details
+// let prompt = `Create a detailed travel itinerary for a ${numberOfDays}-day trip to ${destination} from ${format(start, 'MMMM d, yyyy')} to ${format(end, 'MMMM d, yyyy')}. 
+// The traveler prefers a ${pace} pace and this is a ${tripType} trip.`;
+
+// // ✅ Add user input from travelPrompt if provided
+// if (travelPrompt && String(travelPrompt).trim() !== '') {
+//   const safePrompt = String(travelPrompt).trim();
+//   prompt += `\n\nThe traveler also provided the following custom input for planning this trip:\n"${safePrompt}".\nPlease incorporate this wherever possible.`;
+// }
+
+
+// // Add interests if available
+// if (interests && interests.length > 0) {
+//   prompt += ` The traveler is interested in: ${interests.join(', ')}.`;
+// }
+
+
+// // Add business meetings to the prompt if applicable
+// if (tripType === 'business' && Array.isArray(meetingDetails)) {
+//   prompt += '\n\nThe trip includes the following business meetings:';
+//   meetingDetails.forEach((meeting, index) => {
+//     prompt += `\n- Meeting ${index + 1}:\n  - Date: ${format(new Date(meeting.date), 'MMMM d, yyyy')}\n  - Time: ${meeting.time}\n  - Duration: ${meeting.duration} minutes\n  - Attendees: ${meeting.attendees} people\n`;
+//   });
+
+//   prompt += `\n\nEnsure the itinerary accommodates these meeting times, and a 30-minute gap between the end of each meeting is enough and start the next activity immediately. Make sure no activities are scheduled during the meeting times. The gap should be a minimum of 30 minutes only for meetings, for other activities please maintain 15 minutes gap to allow the traveler to rest or transition to the next activity. Don't choose any location for business meetings. User don't give any inputs regarding the location. Just say location as client location and title as Business Meeting.`;
+// }
+
+// // Add detailed itinerary requirements
+// prompt += `
+// The itinerary should include a comprehensive day-to-day plan starting from the traveler's arrival at ${destination} (assume arrival at a major airport or transportation hub on the first day at 8:00 AM local time unless specified otherwise). Include the following for each day:
+
+// 1. **Arrival and Transportation**: On the first day, include an activity for arriving at the destination (e.g., landing at the airport) and booking a cab from the airport to the hotel. For subsequent days, include cab bookings for travel between activities and locations, ensuring realistic travel times based on the destination's geography. Each cab ride should be listed as an activity with type "Transport", including start/end times, estimated cost, and a description (e.g., "Cab from Hotel to Louvre Museum").
+
+// 2. **Hotel Accommodations**: Select a hotel for each night of the trip, prioritizing proximity to the next day's planned activities to minimize travel time. Include a check-in activity on the first day and a check-out activity on the last day, both with type "Accommodation". For each night, list the hotel stay as an activity with type "Accommodation", including the hotel name, address, and estimated cost per night. If staying in the same hotel for multiple nights, list it daily but note continuity (e.g., "Continue stay at Hotel XYZ"). If a different hotel is chosen for subsequent nights (e.g., to be closer to activities in another area), include a check-out from the previous hotel and check-in to the new one, along with a cab ride between hotels.
+
+// 3. **Activity Planning**: Plan activities in chronological order with reasonable durations, accounting for travel time between locations via cab. Ensure activities align with the traveler’s interests, pace, and trip type. Avoid scheduling activities during business meeting times (if applicable). Maintain a 15-minute gap between non-meeting activities and a 30-minute gap after meetings. Each activity should include a realistic location within ${destination}, a brief description, and an estimated cost.
+
+// 4. **Realistic Scheduling**: Ensure the itinerary is feasible, considering opening hours of attractions, meal times (e.g., breakfast, lunch, dinner), and rest periods. Include meals as activities with type "Food" at appropriate times (e.g., breakfast at 8:00 AM, lunch at 12:30 PM, dinner at 7:00 PM). Activities should not start before 7:00 AM or end after 10:00 PM unless culturally appropriate for the destination (e.g., late-night cultural events).
+
+// Format the response as a valid JSON object matching this structure:
+// {
+//   "days": [
+//     {
+//       "date": "YYYY-MM-DD",
+//       "activities": [
+//         {
+//           "id": "unique-id",
+//           "title": "Activity title (e.g., 'Cab to Hotel', 'Check-in at Hotel XYZ', 'Visit Louvre Museum', 'Business Meeting')",
+//           "type": "activity type (e.g., Transport, Accommodation, Food, Attraction, Tour, Business Meeting, etc.)",
+//           "startTime": "HH:MM AM/PM",
+//           "endTime": "HH:MM AM/PM",
+//           "location": "Location name (e.g., 'Paris Charles de Gaulle Airport', 'Hotel XYZ, 123 Paris St', 'client location' for meetings)",
+//           "description": "Brief description (e.g., 'Cab ride from airport to hotel', 'Check-in and settle at Hotel XYZ', 'Explore world-famous art museum')",
+//           "cost": numerical cost estimate (just the number, no currency symbol)
+//         }
+//       ],
+//       "weatherForecast": {
+//         "condition": "sunny/cloudy/rainy/etc.",
+//         "temperature": temperature in Celsius (number),
+//         "chanceOfRain": percentage (number)
+//       },
+//       "emotionalWeather": {
+//         "primary": {
+//           "emotion": "joy/romance/excitement/calm/melancholy/etc.",
+//           "intensity": number between 0-100
+//         },
+//         "secondary": {
+//           "emotion": "another emotion",
+//           "intensity": number between 0-100
+//         },
+//         "description": "Brief explanation of the emotional atmosphere for this day, based on activities, location's cultural context, and visitor experiences"
+//       }
+//     }
+//   ],
+//   "totalEstimatedCost": total numerical cost for the trip (sum of all activity costs, including cabs, hotels, meals, and attractions),
+//   "notes": ["note 1", "note 2"],
+//   "currencyCode": "USD" (or local currency code based on ${destination})
+// }
+
+// Additional Guidelines:
+// - Be realistic about costs, travel times, and activity durations based on ${destination}'s context (e.g., traffic, public transport options, walking distances).
+// - Select hotels that are reasonably priced (mid-range, 3-4 star) and located near the majority of the next day’s activities. Include the hotel’s full address in the location field.
+// - For cab rides, estimate costs based on typical rates in ${destination} (e.g., $10-20 for short city rides, $30-50 for airport transfers).
+// - Include practical notes in the "notes" array, such as packing tips, cultural advice, or transportation recommendations (e.g., "Bring comfortable shoes for walking tours", "Book cabs via local app like Uber").
+// - For the emotionalWeather objects, analyze the planned activities, hotel ambiance, transportation experience, and ${destination}'s cultural context to create meaningful emotional forecasts. For example, a day with a romantic dinner and scenic evening walk might have a primary emotion of "romance" with high intensity.
+// - Ensure the itinerary is engaging, varied, and tailored to the traveler’s preferences, with a mix of activities, meals, and downtime.`;
+
+//   try {
+//     // Call OpenAI API with the prompt
+//     const response = await openai.chat.completions.create({
+//       model: "gpt-4o", // gpt-3.5-turbo (for-test-use) the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+//       messages: [
+//         { role: "system", content: "You are an experienced travel planner with knowledge of global destinations, local attractions, and realistic travel logistics." },
+//         { role: "user", content: prompt }
+//       ],
+//       temperature: 0.7,
+//       response_format: { type: "json_object" }
+//     });
+
+//     const content = response.choices[0].message.content;
+//     if (!content) {
+//       throw new Error("Failed to generate trip plan: empty response from AI");
+//     }
+
+//     // Parse the JSON response
+//     const planData = JSON.parse(content);
+
+//     console.log(planData);
+    
+//     // Format the data to match our TripPlan type
+//     const tripPlan: TripPlan = {
+//       destination,
+//       startDate,
+//       endDate,
+//       days: planData.days.map((day: any) => ({
+//         date: day.date,
+//         activities: day.activities.map((activity: any) => ({
+//           id: activity.id || uuidv4(),
+//           title: activity.title,
+//           type: activity.type,
+//           startTime: activity.startTime,
+//           endTime: activity.endTime,
+//           location: activity.location,
+//           description: activity.description,
+//           cost: typeof activity.cost === 'number' ? activity.cost : parseInt(activity.cost, 10) || 0
+//         })),
+//         weatherForecast: day.weatherForecast,
+//         emotionalWeather: day.emotionalWeather
+//       })),
+//       totalEstimatedCost: planData.totalEstimatedCost,
+//       notes: planData.notes,
+//       currencyCode: planData.currencyCode || 'USD'
+//     };
+
+//     return tripPlan;
+    
+//   } catch (error) {
+//     console.error('Error generating trip with OpenAI:', error);
+//     throw error;
+//   }
+// }
+
 async function generateWithOpenAI(
   destination: string,
   startDate: string,
@@ -159,7 +325,7 @@ async function generateWithOpenAI(
     duration: number;
     attendees: number;
     date: string;
-  },
+  }[],
   travelPrompt: string,
 ): Promise<TripPlan> {
   // Calculate the number of days
@@ -168,47 +334,56 @@ async function generateWithOpenAI(
   const numberOfDays = differenceInDays(end, start) + 1;
 
   console.log('meetingDetails type:', typeof meetingDetails);
-console.log('meetingDetails:', meetingDetails);
+  console.log('meetingDetails:', meetingDetails);
 
-  
-// Create a prompt for OpenAI based on the trip details
-let prompt = `Create a detailed travel itinerary for a ${numberOfDays}-day trip to ${destination} from ${format(start, 'MMMM d, yyyy')} to ${format(end, 'MMMM d, yyyy')}. 
+  // Create a prompt for OpenAI based on the trip details
+  let prompt = `Create a detailed travel itinerary for a ${numberOfDays}-day trip to ${destination} from ${format(start, 'MMMM d, yyyy')} to ${format(end, 'MMMM d, yyyy')}. 
 The traveler prefers a ${pace} pace and this is a ${tripType} trip.`;
 
-// ✅ Add user input from travelPrompt if provided
+// Add user input from travelPrompt if provided
 if (travelPrompt && String(travelPrompt).trim() !== '') {
   const safePrompt = String(travelPrompt).trim();
   prompt += `\n\nThe traveler also provided the following custom input for planning this trip:\n"${safePrompt}".\nPlease incorporate this wherever possible.`;
 }
-
 
 // Add interests if available
 if (interests && interests.length > 0) {
   prompt += ` The traveler is interested in: ${interests.join(', ')}.`;
 }
 
-
 // Add business meetings to the prompt if applicable
-if (tripType === 'business' && Array.isArray(meetingDetails)) {
+if (tripType === 'business' && Array.isArray(meetingDetails) && meetingDetails.length > 0) {
   prompt += '\n\nThe trip includes the following business meetings:';
   meetingDetails.forEach((meeting, index) => {
     prompt += `\n- Meeting ${index + 1}:\n  - Date: ${format(new Date(meeting.date), 'MMMM d, yyyy')}\n  - Time: ${meeting.time}\n  - Duration: ${meeting.duration} minutes\n  - Attendees: ${meeting.attendees} people\n`;
   });
 
-  prompt += `\n\nEnsure the itinerary accommodates these meeting times, and a 30-minute gap between the end of each meeting is enough and start the next activity immediately. Make sure no activities are scheduled during the meeting times. The gap should be a minimum of 30 minutes only for meetings, for other activities please maintain 15 minutes gap to allow the traveler to rest or transition to the next activity. Don't choose any location for business meetings. User don't give any inputs regarding the location. Just say location as client location and title as Business Meeting.`;
+  prompt += `\n\nEnsure the itinerary accommodates these meeting times with no overlapping activities. Schedule a realistic gap of 30-45 minutes after each meeting for debriefing, rest, or travel to the next activity. For meetings, use "client location" as the location and "Business Meeting" as the title, as the user has not provided specific locations. For business meetings, include a publicly accessible image URL representing a professional setting specific to ${destination}'s business culture (e.g., a conference room or business venue from Unsplash, Wikimedia Commons, or a local business website).`;
 }
 
 // Add detailed itinerary requirements
 prompt += `
 The itinerary should include a comprehensive day-to-day plan starting from the traveler's arrival at ${destination} (assume arrival at a major airport or transportation hub on the first day at 8:00 AM local time unless specified otherwise). Include the following for each day:
 
-1. **Arrival and Transportation**: On the first day, include an activity for arriving at the destination (e.g., landing at the airport) and booking a cab from the airport to the hotel. For subsequent days, include cab bookings for travel between activities and locations, ensuring realistic travel times based on the destination's geography. Each cab ride should be listed as an activity with type "Transport", including start/end times, estimated cost, and a description (e.g., "Cab from Hotel to Louvre Museum").
+1. **Arrival and Transportation**: On the first day, include an activity for arriving at the destination (e.g., landing at the airport) and booking a cab from the airport to the hotel. For subsequent days, include cab bookings for travel between activities and locations, ensuring realistic travel times based on the destination's geography (e.g., account for traffic, distance, or public transport options). Each cab ride should be listed as an activity with type "Transport", including start/end times, estimated cost, a description (e.g., "Cab from Hotel to Louvre Museum"), and a publicly accessible image URL specific to the transport context (e.g., an image of ${destination}'s airport, a local taxi, or a city street from Unsplash, Wikimedia Commons, or a tourism website).
 
-2. **Hotel Accommodations**: Select a hotel for each night of the trip, prioritizing proximity to the next day's planned activities to minimize travel time. Include a check-in activity on the first day and a check-out activity on the last day, both with type "Accommodation". For each night, list the hotel stay as an activity with type "Accommodation", including the hotel name, address, and estimated cost per night. If staying in the same hotel for multiple nights, list it daily but note continuity (e.g., "Continue stay at Hotel XYZ"). If a different hotel is chosen for subsequent nights (e.g., to be closer to activities in another area), include a check-out from the previous hotel and check-in to the new one, along with a cab ride between hotels.
+2. **Hotel Accommodations**: Select a hotel for each night of the trip, prioritizing proximity to the next day's planned activities to minimize travel time. Include a check-in activity on the first day and a check-out activity on the last day, both with type "Accommodation". For each night, list the hotel stay as an activity with type "Accommodation", including the hotel name, address, estimated cost per night, and a publicly accessible image URL of the specific hotel (e.g., from the hotel's official website or a tourism platform) or a representative hotel in ${destination} if a specific image is unavailable. If staying in the same hotel for multiple nights, list it daily but note continuity (e.g., "Continue stay at Hotel XYZ"). If a different hotel is chosen for subsequent nights (e.g., to be closer to activities in another area), include a check-out from the previous hotel and check-in to the new one, along with a cab ride between hotels.
 
-3. **Activity Planning**: Plan activities in chronological order with reasonable durations, accounting for travel time between locations via cab. Ensure activities align with the traveler’s interests, pace, and trip type. Avoid scheduling activities during business meeting times (if applicable). Maintain a 15-minute gap between non-meeting activities and a 30-minute gap after meetings. Each activity should include a realistic location within ${destination}, a brief description, and an estimated cost.
+3. **Activity Planning**: Plan activities in chronological order with reasonable durations, accounting for travel time between locations via cab. Ensure activities align with the traveler’s interests, pace, and trip type. Avoid scheduling activities during business meeting times (if applicable). For each activity, include a publicly accessible image URL from a reliable source (e.g., Unsplash, Wikimedia Commons, or official tourism websites) that specifically represents the activity’s location or context. For example:
+   - Museums: An image of the specific museum (e.g., the Louvre Museum in Paris).
+   - Wellness centers: An image of the specific spa or a representative wellness facility in ${destination}.
+   - Restaurants: An image of the specific restaurant or a similar dining venue in ${destination}.
+   - Attractions/Tours: An image of the specific landmark or tour location (e.g., the Eiffel Tower, a local park).
+   - Other activities: An image that matches the activity type and location (e.g., a cultural event venue, a hiking trail in ${destination}).
 
-4. **Realistic Scheduling**: Ensure the itinerary is feasible, considering opening hours of attractions, meal times (e.g., breakfast, lunch, dinner), and rest periods. Include meals as activities with type "Food" at appropriate times (e.g., breakfast at 8:00 AM, lunch at 12:30 PM, dinner at 7:00 PM). Activities should not start before 7:00 AM or end after 10:00 PM unless culturally appropriate for the destination (e.g., late-night cultural events).
+4. **Realistic Time Gaps and Scheduling**: Schedule activities with dynamic, realistic time gaps based on the activity type, duration, and context:
+   - **Short activities** (e.g., meals, quick visits): Allow 15-30 minutes for transition, including travel to the next location or brief rest.
+   - **Intensive activities** (e.g., hiking, long tours, physically demanding tasks): Allow 30-60 minutes for rest, recovery, or travel, depending on the activity's intensity and the destination's logistics.
+   - **Business meetings**: Allow 30-45 minutes after each meeting for debriefing, rest, or travel, as specified above.
+   - **Travel between locations**: Include realistic travel times based on the destination’s geography (e.g., 15-30 minutes for short city cab rides, 45-60 minutes for airport transfers, or longer for rural areas). Use local knowledge to estimate travel times (e.g., traffic in urban areas, walking distances for nearby attractions).
+   - **Special considerations**: For activities requiring preparation (e.g., arriving early for guided tours, theater shows, or restaurant reservations), include 15-30 minutes of buffer time before the activity starts. For cultural or evening events (e.g., concerts, nightlife), adjust gaps to align with local customs (e.g., late dinners in Mediterranean destinations).
+
+   Ensure no activities overlap and that the schedule is feasible, considering opening hours of attractions, meal times (e.g., breakfast at 8:00 AM, lunch at 12:30 PM, dinner at 7:00 PM), and rest periods. Activities should not start before 7:00 AM or end after 10:00 PM unless culturally appropriate for the destination (e.g., late-night cultural events).
 
 Format the response as a valid JSON object matching this structure:
 {
@@ -224,7 +399,8 @@ Format the response as a valid JSON object matching this structure:
           "endTime": "HH:MM AM/PM",
           "location": "Location name (e.g., 'Paris Charles de Gaulle Airport', 'Hotel XYZ, 123 Paris St', 'client location' for meetings)",
           "description": "Brief description (e.g., 'Cab ride from airport to hotel', 'Check-in and settle at Hotel XYZ', 'Explore world-famous art museum')",
-          "cost": numerical cost estimate (just the number, no currency symbol)
+          "cost": numerical cost estimate (just the number, no currency symbol),
+          "imageUrl": "Publicly accessible URL to an image specifically representing the activity’s location or context (e.g., the Louvre Museum, a specific hotel, a local restaurant)"
         }
       ],
       "weatherForecast": {
@@ -252,18 +428,19 @@ Format the response as a valid JSON object matching this structure:
 
 Additional Guidelines:
 - Be realistic about costs, travel times, and activity durations based on ${destination}'s context (e.g., traffic, public transport options, walking distances).
-- Select hotels that are reasonably priced (mid-range, 3-4 star) and located near the majority of the next day’s activities. Include the hotel’s full address in the location field.
-- For cab rides, estimate costs based on typical rates in ${destination} (e.g., $10-20 for short city rides, $30-50 for airport transfers).
+- Select hotels that are reasonably priced (mid-range, 3-4 star) and located near the majority of the next day’s activities. Include the hotel’s full address in the location field and a specific image URL of the hotel or a representative hotel in ${destination}.
+- For cab rides, estimate costs based on typical rates in ${destination} (e.g., $10-20 for short city rides, $30-50 for airport transfers) and include a location-specific image URL (e.g., an image of ${destination}'s airport or a local taxi).
 - Include practical notes in the "notes" array, such as packing tips, cultural advice, or transportation recommendations (e.g., "Bring comfortable shoes for walking tours", "Book cabs via local app like Uber").
 - For the emotionalWeather objects, analyze the planned activities, hotel ambiance, transportation experience, and ${destination}'s cultural context to create meaningful emotional forecasts. For example, a day with a romantic dinner and scenic evening walk might have a primary emotion of "romance" with high intensity.
+- Ensure all image URLs are publicly accessible, high-quality, and specifically represent the activity’s location or context. Prioritize images of the exact location (e.g., the Louvre Museum, a named restaurant) over generic images. If a specific image is unavailable, use a representative image of the activity type in ${destination} (e.g., a local wellness center for a spa activity). Avoid placeholder or broken URLs.
 - Ensure the itinerary is engaging, varied, and tailored to the traveler’s preferences, with a mix of activities, meals, and downtime.`;
 
   try {
     // Call OpenAI API with the prompt
     const response = await openai.chat.completions.create({
-      model: "gpt-4o", // gpt-3.5-turbo (for-test-use) the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+      model: "gpt-4o",
       messages: [
-        { role: "system", content: "You are an experienced travel planner with knowledge of global destinations, local attractions, and realistic travel logistics." },
+        { role: "system", content: "You are an experienced travel planner with knowledge of global destinations, local attractions, and realistic travel logistics. You can provide publicly accessible image URLs from reliable sources like Unsplash, Wikimedia Commons, or official tourism websites, prioritizing images that specifically represent the activity’s location or context." },
         { role: "user", content: prompt }
       ],
       temperature: 0.7,
@@ -295,7 +472,8 @@ Additional Guidelines:
           endTime: activity.endTime,
           location: activity.location,
           description: activity.description,
-          cost: typeof activity.cost === 'number' ? activity.cost : parseInt(activity.cost, 10) || 0
+          cost: typeof activity.cost === 'number' ? activity.cost : parseInt(activity.cost, 10) || 0,
+          imageUrl: activity.imageUrl || undefined
         })),
         weatherForecast: day.weatherForecast,
         emotionalWeather: day.emotionalWeather
