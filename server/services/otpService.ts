@@ -2,6 +2,8 @@ import { scrypt, randomBytes, randomInt } from "crypto";
 import { promisify } from "util";
 import axios from 'axios';
 import { storage } from '../storage';
+import twilio from 'twilio';
+
 
 const scryptAsync = promisify(scrypt);
 
@@ -19,6 +21,12 @@ function validateEnvVars() {
 
   return true;
 }
+ 
+ // Initialize Twilio client with your credentials
+const twilioClient = twilio(
+    process.env.TWILIO_ACCOUNT_SID,
+    process.env.TWILIO_AUTH_TOKEN
+);
 
 // Validate GetOTP API configuration
 const isGetOTPConfigured = validateEnvVars();
@@ -69,136 +77,253 @@ export class OTPService {
     return EMAIL_REGEX.test(recipient);
   }
 
-  async sendOTP(recipient: string): Promise<{ success: boolean; message?: string }> {
+  // async sendOTP(recipient: string): Promise<{ success: boolean; message?: string }> {
+  //   try {
+  //     console.log('Attempting to send OTP to:', recipient);
+      
+  //     let formattedRecipient: string;
+  //     let channel: 'email' | 'sms';
+      
+  //     // Determine if recipient is email or phone
+  //     if (this.isEmail(recipient)) {
+  //       formattedRecipient = this.validateEmail(recipient);
+  //       channel = 'email';
+  //     } else {
+  //       formattedRecipient = this.validatePhoneNumber(recipient);
+  //       channel = 'sms';
+  //     }
+
+  //     // Generate and store OTP
+  //     const otp = this.generateOTP();
+  //     const expiryTime = this.getExpiryTime();
+
+  //     // Test mode for development
+  //     const isTestMode = true; // Always use test mode for easier debugging
+  //     if (isTestMode) {
+  //       console.log('=========================================');
+  //       console.log('DEVELOPMENT MODE: REAL MESSAGE NOT SENT');
+  //       console.log(`Recipient: ${formattedRecipient}`);
+  //       console.log(`Channel: ${channel}`);
+  //       console.log(`TEST OTP CODE: ${otp}`);
+  //       console.log('Use this code for verification');
+  //       console.log('=========================================');
+        
+  //       if (channel === 'email') {
+  //         await storage.updateUserEmailOTP(formattedRecipient, otp, expiryTime);
+  //       } else {
+  //         await storage.updateUserOTP(formattedRecipient, otp, expiryTime);
+  //       }
+        
+  //       // Log clearly visible test code to console
+  //       console.log('\x1b[33m%s\x1b[0m', `📱 TEST VERIFICATION CODE: ${otp} 📱`);
+  //       console.log('\x1b[33m%s\x1b[0m', `Recipients: ${formattedRecipient} via ${channel}`);
+        
+  //       return { 
+  //         success: true, 
+  //         message: 'Test mode active: Check server logs for OTP code. Code is: ' + otp
+  //       };
+  //     }
+
+  //     // Update user OTP in storage first
+  //     if (channel === 'email') {
+  //       await storage.updateUserEmailOTP(formattedRecipient, otp, expiryTime);
+  //     } else {
+  //       await storage.updateUserOTP(formattedRecipient, otp, expiryTime);
+  //     }
+
+  //     // Then attempt to send OTP via GetOTP API
+  //     if (isGetOTPConfigured) {
+  //       try {
+  //         const getOtpApiUrl = 'https://api.getotp.dev/v1/send';
+  //         const response = await axios.post(getOtpApiUrl, {
+  //           recipient: formattedRecipient,
+  //           message: `Your AItravelGlobe verification code is: ${otp}. Valid for 10 minutes.`,
+  //           channel: channel,
+  //           template: 'verification',
+  //           code: otp,  // Send OTP code separately if API supports structured data
+  //           expires_in: 600  // 10 minutes in seconds
+  //         }, {
+  //           headers: {
+  //             'Authorization': `Bearer ${process.env.GETOTP_API_KEY}`,
+  //             'Content-Type': 'application/json'
+  //           }
+  //         });
+
+  //         if (response.status === 200 || response.status === 201) {
+  //           console.log(`OTP sent successfully via GetOTP API (${channel}):`, response.data);
+  //           return { 
+  //             success: true, 
+  //             message: `Verification code sent successfully to your ${channel === 'email' ? 'email' : 'phone'}`
+  //           };
+  //         } else {
+  //           throw new Error(`GetOTP API returned status ${response.status}: ${JSON.stringify(response.data)}`);
+  //         }
+  //       } catch (apiError: any) {
+  //         console.error('GetOTP API error:', apiError.message);
+  //         console.error('Response:', apiError.response?.data);
+          
+  //         // Rethrow for the outer catch block to handle
+  //         throw apiError;
+  //       }
+  //     } else {
+  //       console.warn('GetOTP API not configured. Skipping message.');
+  //       return { 
+  //         success: true, 
+  //         message: `OTP stored successfully (${channel} service disabled)` 
+  //       };
+  //     }
+
+  //   } catch (error: any) {
+  //     console.error('Error in sendOTP:', error);
+
+  //     // API specific error handling
+  //     if (error.response) {
+  //       // The request was made and the server responded with a status code outside the 2xx range
+  //       console.error('GetOTP API error response:', error.response.data);
+        
+  //       if (error.response.status === 400) {
+  //         return {
+  //           success: false,
+  //           message: 'Invalid recipient format. Please check and try again.'
+  //         };
+  //       } else if (error.response.status === 401 || error.response.status === 403) {
+  //         return {
+  //           success: false,
+  //           message: 'Authentication error with verification service. Please contact support.'
+  //         };
+  //       } else if (error.response.status === 429) {
+  //         return {
+  //           success: false,
+  //           message: 'Too many requests. Please try again later.'
+  //         };
+  //       }
+  //     } else if (error.request) {
+  //       // The request was made but no response was received
+  //       console.error('GetOTP API no response received:', error.request);
+  //       return {
+  //         success: false,
+  //         message: 'Unable to connect to verification service. Please try again later.'
+  //       };
+  //     }
+
+  //     // Generic error message
+  //     return {
+  //       success: false,
+  //       message: 'Failed to send verification code. Please try again later.'
+  //     };
+  //   }
+  // }
+
+ async sendOTP(email?: string, phone_number?: string): Promise<{ success: boolean; message?: string; channels?: string[] }> {
     try {
-      console.log('Attempting to send OTP to:', recipient);
-      
-      let formattedRecipient: string;
-      let channel: 'email' | 'sms';
-      
-      // Determine if recipient is email or phone
-      if (this.isEmail(recipient)) {
-        formattedRecipient = this.validateEmail(recipient);
-        channel = 'email';
-      } else {
-        formattedRecipient = this.validatePhoneNumber(recipient);
-        channel = 'sms';
+      if (!email && !phone_number) {
+        return {
+          success: false,
+          message: 'At least one of email or phone number is required'
+        };
       }
 
-      // Generate and store OTP
       const otp = this.generateOTP();
       const expiryTime = this.getExpiryTime();
+      const channels: string[] = [];
+      const isTestMode = process.env.NODE_ENV !== 'production';
 
-      // Test mode for development
-      const isTestMode = true; // Always use test mode for easier debugging
-      if (isTestMode) {
-        console.log('=========================================');
-        console.log('DEVELOPMENT MODE: REAL MESSAGE NOT SENT');
-        console.log(`Recipient: ${formattedRecipient}`);
-        console.log(`Channel: ${channel}`);
-        console.log(`TEST OTP CODE: ${otp}`);
-        console.log('Use this code for verification');
-        console.log('=========================================');
-        
-        if (channel === 'email') {
-          await storage.updateUserEmailOTP(formattedRecipient, otp, expiryTime);
+      // Handle email OTP
+      if (email) {
+        const formattedEmail = this.validateEmail(email);
+        channels.push('email');
+
+        if (isTestMode) {
+          console.log('=========================================');
+          console.log('DEVELOPMENT MODE: EMAIL MESSAGE NOT SENT');
+          console.log(`Recipient: ${formattedEmail}`);
+          console.log(`Channel: email`);
+          console.log(`TEST OTP CODE: ${otp}`);
+          console.log('=========================================');
+          console.log('\x1b[33m%s\x1b[0m', `📧 TEST VERIFICATION CODE: ${otp} 📧`);
+          console.log('\x1b[33m%s\x1b[0m', `Recipient: ${formattedEmail} via email`);
         } else {
-          await storage.updateUserOTP(formattedRecipient, otp, expiryTime);
-        }
-        
-        // Log clearly visible test code to console
-        console.log('\x1b[33m%s\x1b[0m', `📱 TEST VERIFICATION CODE: ${otp} 📱`);
-        console.log('\x1b[33m%s\x1b[0m', `Recipients: ${formattedRecipient} via ${channel}`);
-        
-        return { 
-          success: true, 
-          message: 'Test mode active: Check server logs for OTP code. Code is: ' + otp
-        };
-      }
-
-      // Update user OTP in storage first
-      if (channel === 'email') {
-        await storage.updateUserEmailOTP(formattedRecipient, otp, expiryTime);
-      } else {
-        await storage.updateUserOTP(formattedRecipient, otp, expiryTime);
-      }
-
-      // Then attempt to send OTP via GetOTP API
-      if (isGetOTPConfigured) {
-        try {
-          const getOtpApiUrl = 'https://api.getotp.dev/v1/send';
-          const response = await axios.post(getOtpApiUrl, {
-            recipient: formattedRecipient,
-            message: `Your AItravelGlobe verification code is: ${otp}. Valid for 10 minutes.`,
-            channel: channel,
-            template: 'verification',
-            code: otp,  // Send OTP code separately if API supports structured data
-            expires_in: 600  // 10 minutes in seconds
-          }, {
-            headers: {
-              'Authorization': `Bearer ${process.env.GETOTP_API_KEY}`,
-              'Content-Type': 'application/json'
-            }
+          await this.emailTransporter.sendMail({
+            from: process.env.EMAIL_USER,
+            to: formattedEmail,
+            subject: 'AItravelGlobe Verification Code',
+            text: `Your AItravelGlobe verification code is: ${otp}. Valid for 10 minutes.`
           });
-
-          if (response.status === 200 || response.status === 201) {
-            console.log(`OTP sent successfully via GetOTP API (${channel}):`, response.data);
-            return { 
-              success: true, 
-              message: `Verification code sent successfully to your ${channel === 'email' ? 'email' : 'phone'}`
-            };
-          } else {
-            throw new Error(`GetOTP API returned status ${response.status}: ${JSON.stringify(response.data)}`);
-          }
-        } catch (apiError: any) {
-          console.error('GetOTP API error:', apiError.message);
-          console.error('Response:', apiError.response?.data);
-          
-          // Rethrow for the outer catch block to handle
-          throw apiError;
+          console.log(`OTP sent successfully via email: ${formattedEmail}`);
         }
-      } else {
-        console.warn('GetOTP API not configured. Skipping message.');
-        return { 
-          success: true, 
-          message: `OTP stored successfully (${channel} service disabled)` 
-        };
+
+        await storage.updateUserEmailOTP(formattedEmail, otp, expiryTime);
       }
 
+      // Handle phone OTP
+      if (phone_number) {
+        const formattedPhone = this.validatePhoneNumber(phone_number);
+        channels.push('sms');
+
+        if (isTestMode) {
+          console.log('=========================================');
+          console.log('DEVELOPMENT MODE: SMS MESSAGE NOT SENT');
+          console.log(`Recipient: ${formattedPhone}`);
+          console.log(`Channel: sms`);
+          console.log(`TEST OTP CODE: ${otp}`);
+          console.log('=========================================');
+          console.log('\x1b[33m%s\x1b[0m', `📱 TEST VERIFICATION CODE: ${otp} 📱`);
+          console.log('\x1b[33m%s\x1b[0m', `Recipient: ${formattedPhone} via sms`);
+          //for testing
+          //    await twilioClient.messages.create({
+          //   body: `Your AItravelGlobe verification code is: ${otp}. Valid for 10 minutes.`,
+          //   from: process.env.TWILIO_PHONE_NUMBER,
+          //   to: formattedPhone
+          // });
+          // console.log(`OTP sent successfully via Twilio (sms): ${formattedPhone}`);
+        } else {
+          await twilioClient.messages.create({
+            body: `Your AItravelGlobe verification code is: ${otp}. Valid for 10 minutes.`,
+            from: process.env.TWILIO_PHONE_NUMBER,
+            to: formattedPhone
+          });
+          console.log(`OTP sent successfully via Twilio (sms): ${formattedPhone}`);
+        }
+
+        await storage.updateUserOTP(phone_number, otp, expiryTime);
+      }
+
+      return {
+        success: true,
+        message: isTestMode
+          ? 'Test mode active: Check server logs for OTP code. Code is: ' + otp
+          : `Verification code sent successfully to ${channels.join(' and ')}`,
+        channels
+      };
     } catch (error: any) {
       console.error('Error in sendOTP:', error);
 
-      // API specific error handling
-      if (error.response) {
-        // The request was made and the server responded with a status code outside the 2xx range
-        console.error('GetOTP API error response:', error.response.data);
-        
-        if (error.response.status === 400) {
-          return {
-            success: false,
-            message: 'Invalid recipient format. Please check and try again.'
-          };
-        } else if (error.response.status === 401 || error.response.status === 403) {
-          return {
-            success: false,
-            message: 'Authentication error with verification service. Please contact support.'
-          };
-        } else if (error.response.status === 429) {
-          return {
-            success: false,
-            message: 'Too many requests. Please try again later.'
-          };
-        }
-      } else if (error.request) {
-        // The request was made but no response was received
-        console.error('GetOTP API no response received:', error.request);
+      // Handle Twilio-specific errors
+      if (error.code === 21211) {
         return {
           success: false,
-          message: 'Unable to connect to verification service. Please try again later.'
+          message: 'Invalid phone number. Please check and try again.'
+        };
+      } else if (error.code === 21610) {
+        return {
+          success: false,
+          message: 'Phone number is blocked or has opted out. Please contact support.'
+        };
+      } else if (error.code === 30003 || error.code === 30005) {
+        return {
+          success: false,
+          message: 'Phone number is unreachable. Please verify the number and try again.'
         };
       }
 
-      // Generic error message
+      // Handle email-specific errors
+      if (error.message.includes('Invalid email format')) {
+        return {
+          success: false,
+          message: 'Invalid email format. Please check and try again.'
+        };
+      }
+
       return {
         success: false,
         message: 'Failed to send verification code. Please try again later.'

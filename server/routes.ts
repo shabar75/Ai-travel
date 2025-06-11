@@ -44,6 +44,7 @@ const stripe = process.env.STRIPE_SECRET_KEY ?
     apiVersion: "2023-10-16"
   }) : null;
 
+
 export async function registerRoutes(app: Express): Promise<Server> {
   console.log('Starting server initialization...');
   const httpServer = createServer(app);
@@ -623,54 +624,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Add OTP routes
   app.post("/api/send-otp", async (req, res) => {
     try {
-      const { phone_number, email, recipient } = req.body;
-      
-      // Support both legacy phone_number and new unified recipient parameter
-      const actualRecipient = recipient || phone_number || email;
+    let { email, phone_number } = req.body;
 
-      if (!actualRecipient) {
-        return res.status(400).json({
-          success: false,
-          message: 'Email or phone number is required'
-        });
-      }
-
-      console.log('Sending OTP to:', actualRecipient);
-      const result = await otpService.sendOTP(actualRecipient);
-
-      if (result.success) {
-        // If we're in test mode, the OTP will be included in the message
-        if (process.env.NODE_ENV !== 'production' && 
-            result.message && 
-            result.message.includes('Test mode active')) {
-          
-          // Extract the OTP code from the message
-          const otpMatch = result.message.match(/Code is: (\d+)/);
-          const testOtp = otpMatch ? otpMatch[1] : null;
-          
-          return res.json({
-            ...result,
-            isTestMode: true,
-            testOtp: testOtp,
-            channel: actualRecipient.includes('@') ? 'email' : 'phone',
-            development_note: 'This is a TEST OTP code shown only in development mode'
-          });
-        }
-        
-        res.json({
-          ...result,
-          channel: actualRecipient.includes('@') ? 'email' : 'phone'
-        });
-      } else {
-        res.status(400).json(result);
-      }
-    } catch (error) {
-      console.error('OTP send error:', error);
-      res.status(500).json({
+    if (!email && !phone_number) {
+      return res.status(400).json({
         success: false,
-        message: error instanceof Error ? error.message : 'Failed to send verification code'
+        message: 'At least one of email or phone number is required',
       });
     }
+
+    // Format phone number to E.164 if provided (assuming India country code +91)
+    if (phone_number) {
+      // Remove any non-digit characters
+      phone_number = phone_number.replace(/\D/g, '');
+      // Add +91 if not already in E.164 format
+      if (!phone_number.startsWith('+')) {
+        phone_number = `+91${phone_number}`;
+      }
+    }
+
+    console.log('Sending OTP to:', { email, phone_number });
+    const result = await otpService.sendOTP(email, phone_number);
+
+    if (result.success) {
+      // Handle test mode
+      if (process.env.NODE_ENV !== 'production' && result.message?.includes('Test mode active')) {
+        // Extract OTP from message
+        const otpMatch = result.message.match(/Code is: (\d+)/);
+        const testOtp = otpMatch ? otpMatch[1] : null;
+
+        return res.json({
+          ...result,
+          isTestMode: true,
+          testOtp,
+          development_note: 'This is a TEST OTP code shown only in development mode',
+        });
+      }
+
+      return res.json(result);
+    } else {
+      return res.status(400).json(result);
+    }
+  } catch (error) {
+    console.error('OTP send error:', error);
+    return res.status(500).json({
+      success: false,
+      message: error instanceof Error ? error.message : 'Failed to send verification code',
+    });
+  }
   });
 
   // For backward compatibility - redirect to the new endpoint
@@ -2358,7 +2359,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
   //     });
   //   }
   // });
-  
+
+
+
+// In-memory cache for image URLs (consider Redis or file-based cache for production)
+const imageCache = new Map();
+
+app.post('/api/background-image', async (req, res) => {
+  try {
+    const { travelStyle } = req.body;
+
+    console.log('Background image request:', { travelStyle });
+
+    if (!travelStyle || typeof travelStyle !== 'string') {
+      return res.status(400).json({
+        error: 'Invalid travel style',
+        imageUrl: '/fallback-background.jpg',
+      });
+    }
+
+    // Check cache
+    const cacheKey = `background-${travelStyle}`;
+    if (imageCache.has(cacheKey)) {
+      console.log('Serving from cache:', cacheKey);
+      return res.json({ imageUrl: imageCache.get(cacheKey) });
+    }
+
+    // Define image prompts for each travel style
+    const prompts = {
+      adventure: 'A vibrant mountain landscape with rugged peaks and a clear sky, travel adventure theme, high resolution',
+      luxury: 'A luxurious beach resort with elegant decor and a sunset view, travel luxury theme, high resolution',
+      budget: 'A cozy budget hostel in a bustling city market, travel budget theme, high resolution',
+      family: 'A fun family-friendly theme park with colorful attractions, travel family theme, high resolution',
+      cultural: 'An ancient cultural city with historic architecture and vibrant markets, travel cultural theme, high resolution',
+    };
+
+    const prompt = prompts[travelStyle.toLowerCase()] || 'A scenic travel landscape, high resolution';
+
+    // Call OpenAI DALL·E API
+    const response = await openai.images.generate({
+      prompt,
+      n: 1,
+      size: '1024x1024',
+      response_format: 'url',
+    });
+
+    const imageUrl = response.data[0].url;
+
+    // Cache the image URL
+    imageCache.set(cacheKey, imageUrl);
+    console.log('Generated new image:', cacheKey);
+
+    res.json({ imageUrl });
+  } catch (error) {
+    console.error('Background image endpoint error:', error);
+    res.status(500).json({
+      error: 'Failed to generate background image',
+      imageUrl: '/fallback-background.jpg',
+    });
+  }
+});
 
   app.post("/api/chatbot", async (req, res) => {
     try {
@@ -3533,6 +3593,166 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
     });
+
+app.post("/api/preferences", async (req: any, res: any) => {
+  try {
+    const {
+      preferredClass,
+      budget,
+      cuisinePreferences,
+      travelStyle,
+      favoriteDestinations,
+      accommodationPreferences,
+      interests,
+      transportPreferences,
+      climatePreference,
+      tripDurationPreference,
+      userId,
+    } = req.body;
+
+    // Validate userId
+    if (!userId || isNaN(userId) || userId <= 0) {
+      return res.status(400).json({ message: "Valid userId is required" });
+    }
+
+    // Check if user exists
+    const userExists = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.id, Number(userId)))
+      .limit(1);
+    if (!userExists.length) {
+      return res.status(400).json({ message: "User does not exist" });
+    }
+
+    // Validation (commented to match your code)
+    /*
+    if (budget && (isNaN(budget) || budget < 0)) {
+      return res.status(400).json({ message: "Budget must be a positive number" });
+    }
+    if (preferredClass && !["economy", "premium_economy", "business", "first"].includes(preferredClass)) {
+      return res.status(400).json({ message: "Invalid flight class" });
+    }
+    if (climatePreference && !["warm", "cold", "moderate", "tropical"].includes(climatePreference)) {
+      return res.status(400).json({ message: "Invalid climate preference" });
+    }
+    if (tripDurationPreference && !["weekend", "week", "twoWeeks", "longTerm"].includes(tripDurationPreference)) {
+      return res.status(400).json({ message: "Invalid trip duration" });
+    }
+    const arrayFields = {
+      cuisinePreferences,
+      travelStyle,
+      favoriteDestinations,
+      accommodationPreferences,
+      interests,
+      transportPreferences,
+    };
+    for (const [field, value] of Object.entries(arrayFields)) {
+      if (value && (!Array.isArray(value) || value.some((item: any) => typeof item !== "string"))) {
+        return res.status(400).json({ message: `${field} must be an array of strings` });
+      }
+    }
+    */
+
+    // Upsert preferences
+    const query = db
+      .insert(schema.userPreferences)
+      .values({
+        user_id: Number(userId),
+        phone_number: null,
+        preferred_class: preferredClass || null,
+        budget: budget ? Number(budget) : null,
+        cuisine_preferences: cuisinePreferences || null,
+        travel_style: travelStyle || null,
+        favorite_destinations: favoriteDestinations || null,
+        accommodation_preferences: accommodationPreferences || null,
+        interests: interests || null,
+        transport_preferences: transportPreferences || null,
+        climate_preference: climatePreference || null,
+        trip_duration_preference: tripDurationPreference || null,
+      })
+      .onConflictDoUpdate({
+        target: schema.userPreferences.user_id,
+        set: {
+          phone_number: null,
+          preferred_class: preferredClass || null,
+          budget: budget ? Number(budget) : null,
+          cuisine_preferences: cuisinePreferences || null,
+          travel_style: travelStyle || null,
+          favorite_destinations: favoriteDestinations || null,
+          accommodation_preferences: accommodationPreferences || null,
+          interests: interests || null,
+          transport_preferences: transportPreferences || null,
+          climate_preference: climatePreference || null,
+          trip_duration_preference: tripDurationPreference || null,
+        },
+      });
+
+       // Log SQL query
+    console.log("Generated SQL:", query.toSQL());
+
+    // Execute query
+    await query;
+
+    res.status(200).json({ message: "Preferences saved successfully" });
+  } catch (error) {
+    console.error("Error saving preferences:", error);
+    res.status(500).json({ message: "Failed to save preferences" });
+  }
+});
+
+// GET /api/preferences
+app.get("/api/preferences", async (req: any, res: any) => {
+  try {
+    const { userId } = req.query;
+
+    // Validate userId
+    if (!userId || isNaN(userId) || Number(userId) <= 0) {
+      return res.status(400).json({ message: "Valid userId is required" });
+    }
+
+    // Check if user exists
+    const userExists = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(eq(schema.users.id, Number(userId)))
+      .limit(1);
+    if (!userExists.length) {
+      return res.status(400).json({ message: "User does not exist" });
+    }
+
+    // Fetch preferences
+    const preferences = await db
+      .select({
+        preferredClass: schema.userPreferences.preferred_class,
+        budget: schema.userPreferences.budget,
+        cuisinePreferences: schema.userPreferences.cuisine_preferences,
+        travelStyle: schema.userPreferences.travel_style,
+        favoriteDestinations: schema.userPreferences.favorite_destinations,
+        accommodationPreferences: schema.userPreferences.accommodation_preferences,
+        interests: schema.userPreferences.interests,
+        transportPreferences: schema.userPreferences.transport_preferences,
+        climatePreference: schema.userPreferences.climate_preference,
+        tripDurationPreference: schema.userPreferences.trip_duration_preference,
+      })
+      .from(schema.userPreferences)
+      .where(eq(schema.userPreferences.user_id, Number(userId)))
+      .limit(1);
+
+    console.log("Fetched preferences:", preferences);
+
+    // Return preferences or empty object
+    if (preferences.length) {
+      return res.status(200).json(preferences[0]);
+    } else {
+      return res.status(200).json({});
+    }
+  } catch (error) {
+    console.error("Error fetching preferences:", error);
+    res.status(500).json({ message: "Failed to fetch preferences" });
+  }
+});
+
 
     // Register trip inspiration routes
     registerTripInspirationRoutes(app);

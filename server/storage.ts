@@ -109,23 +109,24 @@ class InMemoryStorage implements IStorage {
     return user;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    const user = this.users.find(u => u.username === username);
-    console.log('Getting user by username:', username, user ? 'found' : 'not found');
-    return user;
+ async getUserByUsername(username: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.username, username));
+    console.log('Getting user by username:', username, result.length ? 'found' : 'not found');
+    return result[0];
   }
 
-  async getUserByPhone(phone: string): Promise<User | undefined> {
-    const user = this.users.find(u => u.phone_number === phone);
-    console.log('Getting user by phone:', phone, user ? 'found' : 'not found');
-    return user;
+   async getUserByPhone(phone: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.phone_number, phone));
+    console.log('Getting user by phone:', phone, result.length ? 'found' : 'not found');
+    return result[0];
   }
 
-  async getUserByEmail(email: string): Promise<User | undefined> {
-    const user = this.users.find(u => u.email === email);
-    console.log('Getting user by email:', email, user ? 'found' : 'not found');
-    return user;
+ async getUserByEmail(email: string): Promise<User | undefined> {
+    const result = await db.select().from(users).where(eq(users.email, email));
+    console.log('Getting user by email:', email, result.length ? 'found' : 'not found');
+    return result[0];
   }
+  
   
   async getUserByGoogleId(googleId: string): Promise<User | undefined> {
     const user = this.users.find(u => u.google_id === googleId);
@@ -152,7 +153,7 @@ class InMemoryStorage implements IStorage {
       otp_expires: null,
       preferences: insertUser.preferences || {
         preferredClass: "",
-        budget: 5000,
+        budget: 0,
         cuisinePreferences: [],
         travelStyle: [],
         favoriteDestinations: [],

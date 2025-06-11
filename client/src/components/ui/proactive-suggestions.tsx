@@ -168,7 +168,7 @@ export function ProactiveSuggestions() {
   if (errorNote && suggestions.length > 0) {
     return (
       <>
-        <Alert className="mb-6 border-amber-500 bg-amber-50 text-amber-900">
+        {/* <Alert className="mb-6 border-amber-500 bg-amber-50 text-amber-900">
           <AlertCircle className="h-4 w-4" />
           <AlertTitle>Limited Recommendations Available</AlertTitle>
           <AlertDescription>
@@ -176,7 +176,7 @@ export function ProactiveSuggestions() {
             The recommendations below are based on your profile but may have limited details.
           </AlertDescription>
         </Alert>
-        
+         */}
         {/* Continue to render suggestions below */}
         <AnimatePresence>
           {suggestions.map((suggestion, index) => (
