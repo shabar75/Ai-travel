@@ -623,7 +623,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import type { Socket } from 'socket.io';
 import { isInGmailContacts } from './services/googleContactsService';
 import { storage } from './storage';
-import debounce from 'lodash/debounce'; // Fixed import for debounce
+import debounce from 'lodash/debounce';
 
 interface User {
   id: number;
@@ -648,12 +648,20 @@ interface Message {
   timestamp: string;
   colorScheme?: string;
   roomId?: string;
+  status?: 'sent' | 'delivered' | 'read';
+  readBy?: number[];
 }
 
 interface Room {
   id: string;
   name: string;
   participants: number[];
+  type: 'group' | 'private';
+}
+
+interface PrivateChat {
+  roomId: string;
+  userIds: [number, number];
 }
 
 export class ChatServer {
@@ -661,7 +669,9 @@ export class ChatServer {
   private activeUsers: Map<number, User> = new Map();
   private typingUsers: Set<number> = new Set();
   private rooms: Map<string, Room> = new Map();
-  private userCache: Map<number, any> = new Map(); // Cache for user data
+  private userCache: Map<number, any> = new Map();
+  private messageStatus: Map<string, { status: string; readBy: number[] }> = new Map();
+  private privateChats: Map<string, PrivateChat> = new Map();
 
   constructor(server: Server) {
     console.log('Initializing Socket.IO server...');
@@ -714,6 +724,81 @@ export class ChatServer {
     return dbUser;
   }
 
+  private generatePrivateRoomId(userId1: number, userId2: number): string {
+    const sortedIds = [userId1, userId2].sort((a, b) => a - b);
+    return `private:${sortedIds[0]}:${sortedIds[1]}`;
+  }
+
+  private async updateMessageStatus(messageId: string, status: 'sent' | 'delivered' | 'read', userId?: number) {
+    const statusData = this.messageStatus.get(messageId) || { status: 'sent', readBy: [] };
+    
+    if (status === 'read' && userId && !statusData.readBy.includes(userId)) {
+      statusData.readBy.push(userId);
+    }
+
+    if (status === 'read' && statusData.readBy.length === this.getRoomParticipantCount(messageId)) {
+      statusData.status = 'read';
+    } else if (status === 'delivered' && statusData.status !== 'read') {
+      statusData.status = 'delivered';
+    } else if (status === 'sent') {
+      statusData.status = 'sent';
+    }
+
+    this.messageStatus.set(messageId, statusData);
+    
+    const messageRoomId = this.getMessageRoomId(messageId);
+    if (messageRoomId) {
+      this.io.to(`room:${messageRoomId}`).emit('message_status_update', {
+        messageId,
+        status: statusData.status,
+        readBy: statusData.readBy
+      });
+    } else {
+      for (const [targetUserId, user] of this.activeUsers) {
+        if (user.currentRoom === undefined) {
+          this.io.to(`user:${targetUserId}`).emit('message_status_update', {
+            messageId,
+            status: statusData.status,
+            readBy: statusData.readBy
+          });
+        }
+      }
+    }
+
+    console.log(`Updated message ${messageId} status to ${statusData.status}`);
+  }
+
+  private getRoomParticipantCount(messageId: string): number {
+    const roomId = this.getMessageRoomId(messageId);
+    if (roomId && this.rooms.has(roomId)) {
+      return this.rooms.get(roomId)!.participants.length - 1;
+    }
+    let count = 0;
+    for (const [, user] of this.activeUsers) {
+      if (user.currentRoom === undefined) {
+        count++;
+      }
+    }
+    return count - 1;
+  }
+
+  private getMessageRoomId(messageId: string): string | undefined {
+    for (const [roomId, room] of this.rooms) {
+      if (this.messageStatus.has(messageId)) {
+        const message = Array.from(this.messageStatus.keys()).find(
+          id => id === messageId
+        );
+        if (message) {
+          const enrichedMessage = this.messageStatus.get(messageId);
+          if (enrichedMessage && room.participants.some(id => this.activeUsers.get(id)?.currentRoom === roomId)) {
+            return roomId;
+          }
+        }
+      }
+    }
+    return undefined;
+  }
+
   private setupSocketHandlers() {
     this.io.on('connection', (socket: Socket) => {
       console.log('New Socket.IO connection:', { id: socket.id });
@@ -747,8 +832,12 @@ export class ChatServer {
         const enrichedMessage = {
           ...message,
           id: message.id || Date.now().toString(),
-          timestamp: message.timestamp || new Date().toISOString()
+          timestamp: message.timestamp || new Date().toISOString(),
+          status: 'sent',
+          readBy: []
         };
+
+        this.messageStatus.set(enrichedMessage.id, { status: 'sent', readBy: [] });
 
         let fromUserId: number | null = null;
         Array.from(this.activeUsers.entries()).forEach(([id, user]) => {
@@ -763,8 +852,17 @@ export class ChatServer {
           return;
         }
 
-        // Broadcast to all users for global chat (no Gmail contacts check)
-        this.io.emit('chat_message', enrichedMessage);
+        // Debug: Log which users are receiving the global message
+        const recipients = [];
+        for (const [userId, user] of this.activeUsers) {
+          if (user.currentRoom === undefined) {
+            recipients.push(userId);
+            this.io.to(`user:${userId}`).emit('chat_message', enrichedMessage);
+          }
+        }
+        console.log(`Sent global chat_message to users: ${recipients.join(', ')}`);
+
+        await this.updateMessageStatus(enrichedMessage.id, 'delivered');
       });
 
       socket.on('typing', (userId: number, isTyping: boolean) => {
@@ -799,33 +897,37 @@ export class ChatServer {
           this.rooms.set(roomId, {
             id: roomId,
             name: roomName,
-            participants: []
+            participants: [],
+            type: 'group'
           });
-          console.log(`Created new room: ${roomName} (${roomId})`);
+          console.log(`Created new group room: ${roomName} (${roomId})`);
+        }
+
+        const room = this.rooms.get(roomId)!;
+        if (room.type === 'private' && room.participants.length >= 2 && !room.participants.includes(userId)) {
+          console.log(`Private room ${roomId} is full`);
+          socket.emit('error', { message: 'This private chat is full' });
+          return;
         }
 
         const dbUser = await this.getCachedUser(userId);
         const isGoogleUser = !!dbUser?.google_id;
 
-        if (isGoogleUser && this.rooms.has(roomId)) {
-          const room = this.rooms.get(roomId)!;
-          if (room.participants.length > 0) {
-            let canJoin = false;
-            for (const participantId of room.participants) {
-              if (await isInGmailContacts(userId, participantId)) {
-                canJoin = true;
-                break;
-              }
+        if (isGoogleUser && room.participants.length > 0) {
+          let canJoin = false;
+          for (const participantId of room.participants) {
+            if (await isInGmailContacts(userId, participantId)) {
+              canJoin = true;
+              break;
             }
-            if (!canJoin) {
-              console.log(`User ${username} (ID: ${userId}) cannot join room - no contacts`);
-              socket.emit('error', { message: 'You can only join rooms with Gmail contacts' });
-              return;
-            }
+          }
+          if (!canJoin) {
+            console.log(`User ${username} (ID: ${userId}) cannot join room - no contacts`);
+            socket.emit('error', { message: 'You can only join rooms with Gmail contacts' });
+            return;
           }
         }
 
-        const room = this.rooms.get(roomId)!;
         if (!room.participants.includes(userId)) {
           room.participants.push(userId);
         }
@@ -834,6 +936,23 @@ export class ChatServer {
         user.currentRoom = roomId;
 
         socket.join(`room:${roomId}`);
+
+        // Emit room_info to the joining user immediately
+        const participants = room.participants.map(pId => {
+          const pUser = this.activeUsers.get(pId);
+          return pUser ? {
+            id: pUser.id,
+            username: pUser.username,
+            isTyping: this.typingUsers.has(pId)
+          } : null;
+        }).filter(Boolean);
+
+        socket.emit('room_info', {
+          id: room.id,
+          name: room.name,
+          participants,
+          type: room.type
+        });
 
         this.broadcastRoomInfo(roomId);
 
@@ -849,6 +968,113 @@ export class ChatServer {
 
         this.io.to(`room:${roomId}`).emit('chat_message', joinMessage);
         console.log(`User ${username} (ID: ${userId}) joined room ${roomName} (${roomId})`);
+      });
+
+      socket.on('start_private_chat', async ({ targetUserId }: { targetUserId: number }) => {
+        console.log(`User attempting to start private chat with user ID: ${targetUserId}`);
+
+        let userId: number | null = null;
+        let username: string | null = null;
+
+        Array.from(this.activeUsers.entries()).forEach(([id, user]) => {
+          if (socket.rooms.has(`user:${id}`)) {
+            userId = id;
+            username = user.username;
+          }
+        });
+
+        if (!userId || !username) {
+          console.log('User not authenticated, cannot start private chat');
+          socket.emit('error', { message: 'You must be authenticated to start a private chat' });
+          return;
+        }
+
+        if (userId === targetUserId) {
+          console.log('User cannot start private chat with themselves');
+          socket.emit('error', { message: 'Cannot start a chat with yourself' });
+          return;
+        }
+
+        if (!this.activeUsers.has(targetUserId)) {
+          console.log(`Target user ${targetUserId} is not online`);
+          socket.emit('error', { message: 'Target user is not online' });
+          return;
+        }
+
+        const targetUser = this.activeUsers.get(targetUserId)!;
+        const roomId = this.generatePrivateRoomId(userId, targetUserId);
+        const roomName = `Chat with ${targetUser.username}`;
+
+        if (!this.rooms.has(roomId)) {
+          this.rooms.set(roomId, {
+            id: roomId,
+            name: roomName,
+            participants: [userId],
+            type: 'private'
+          });
+          this.privateChats.set(roomId, {
+            roomId,
+            userIds: [userId, targetUserId]
+          });
+          console.log(`Created private chat room: ${roomId} for users ${userId} and ${targetUserId}`);
+        }
+
+        const room = this.rooms.get(roomId)!;
+        if (!room.participants.includes(userId)) {
+          room.participants.push(userId);
+        }
+
+        const dbUser = await this.getCachedUser(userId);
+        const isGoogleUser = !!dbUser?.google_id;
+        if (isGoogleUser && !(await isInGmailContacts(userId, targetUserId))) {
+          console.log(`User ${username} (ID: ${userId}) cannot start private chat - not in Gmail contacts`);
+          socket.emit('error', { message: 'You can only chat with Gmail contacts' });
+          this.rooms.delete(roomId);
+          this.privateChats.delete(roomId);
+          return;
+        }
+
+        const user = this.activeUsers.get(userId)!;
+        user.currentRoom = roomId;
+
+        socket.join(`room:${roomId}`);
+
+        // Emit room_info to the initiator immediately
+        socket.emit('room_info', {
+          id: room.id,
+          name: room.name,
+          participants: room.participants.map(pId => {
+            const pUser = this.activeUsers.get(pId);
+            return pUser ? {
+              id: pUser.id,
+              username: pUser.username,
+              isTyping: this.typingUsers.has(pId)
+            } : null;
+          }).filter(Boolean),
+          type: room.type
+        });
+
+        this.io.to(`user:${targetUserId}`).emit('private_chat_invite', {
+          roomId,
+          roomName,
+          initiatorId: userId,
+          initiatorName: username
+        });
+
+        this.broadcastRoomInfo(roomId);
+
+        const joinMessage: Message = {
+          id: Date.now().toString(),
+          type: 'status',
+          senderId: 0,
+          senderName: 'System',
+          content: `${username} started a private chat`,
+          timestamp: new Date().toISOString(),
+          roomId
+        };
+
+        this.io.to(`room:${roomId}`).emit('chat_message', joinMessage);
+        console.log(`User ${username} (ID: ${userId}) started private chat with ${targetUser.username} (ID: ${targetUserId})`);
       });
 
       socket.on('leave_room', ({ roomId }) => {
@@ -894,6 +1120,9 @@ export class ChatServer {
 
         if (room.participants.length === 0) {
           this.rooms.delete(roomId);
+          if (room.type === 'private') {
+            this.privateChats.delete(roomId);
+          }
           console.log(`Room ${roomId} is empty and has been removed`);
         } else {
           this.broadcastRoomInfo(roomId);
@@ -952,34 +1181,36 @@ export class ChatServer {
           ...message,
           id: message.id || Date.now().toString(),
           timestamp: message.timestamp || new Date().toISOString(),
+          status: 'sent',
+          readBy: []
         };
+
+        this.messageStatus.set(enrichedMessage.id, { status: 'sent', readBy: [] });
 
         console.log(`Broadcasting room message to room:${message.roomId}`);
         this.io.to(`room:${message.roomId}`).emit('chat_message', enrichedMessage);
+        await this.updateMessageStatus(enrichedMessage.id, 'delivered');
       });
 
-      socket.on('update_location', ({ userId, location }) => {
-        if (!userId || !location) {
-          console.log('Location update missing userId or location data');
+      socket.on('message_read', async ({ messageId, userId }: { messageId: string; userId: number }) => {
+        if (!messageId || !userId) {
+          console.log('Invalid message_read event data', { messageId, userId });
           return;
         }
 
-        const user = this.activeUsers.get(userId);
-        if (!user) {
-          console.log(`Location update for non-active user ID ${userId}`);
+        const messageStatus = this.messageStatus.get(messageId);
+        if (!messageStatus) {
+          console.log(`Message ${messageId} not found for read status update`);
           return;
         }
 
-        if (typeof location.lat !== 'number' || typeof location.lng !== 'number') {
-          console.log('Invalid location data format');
+        if (!this.activeUsers.has(userId)) {
+          console.log(`User ${userId} not active for message read`);
           return;
         }
 
-        user.location = location;
-        user.lastActive = new Date().toISOString();
-
-        console.log(`Updated location for user ${user.username} (ID: ${userId}):`, location);
-        this.broadcastUserList();
+        await this.updateMessageStatus(messageId, 'read', userId);
+        console.log(`Message ${messageId} marked as read by user ${userId}`);
       });
 
       socket.on('disconnect', () => {
@@ -1003,6 +1234,9 @@ export class ChatServer {
 
           if (room.participants.length === 0) {
             this.rooms.delete(userRoomId);
+            if (room.type === 'private') {
+              this.privateChats.delete(userRoomId);
+            }
             console.log(`Room ${userRoomId} is empty and has been removed`);
           } else {
             this.broadcastRoomInfo(userRoomId);
@@ -1074,7 +1308,8 @@ export class ChatServer {
     const roomInfo = {
       id: room.id,
       name: room.name,
-      participants
+      participants,
+      type: room.type
     };
 
     console.log(`Broadcasting room info for ${room.name}:`, roomInfo);
