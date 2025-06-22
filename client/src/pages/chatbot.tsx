@@ -46,7 +46,7 @@ export default function ChatbotPage() {
             </div>
 
             <div className="flex-1 overflow-hidden relative">
-              <TravelChatbot />
+              <TravelChatbot isOpen={isOpen} />
             </div>
           </motion.div>
         )}

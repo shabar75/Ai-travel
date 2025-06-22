@@ -6,9 +6,24 @@ import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { storage } from "./storage";
-import { User as SelectUser } from "@shared/schema";
+import { User as SelectUser, User } from "@shared/schema";
+import { google } from 'googleapis';
 
 const scryptAsync = promisify(scrypt);
+
+ // Initialize OAuth2 client
+const getOAuth2Client = (user: User) => {
+  const oauth2Client = new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    `${process.env.HOST}/auth/google/callback`
+  );
+  oauth2Client.setCredentials({
+    access_token: user.access_token,
+    refresh_token: user.refresh_token || undefined,
+  });
+  return oauth2Client;
+};
 
 export async function hashPassword(password: string) {
   // Generate a random salt
@@ -209,7 +224,13 @@ export async function setupAuth(app: Express) {
           let user = await storage.getUserByGoogleId(googleId);
           
           if (user) {
-            console.log('Found existing user with Google ID:', user.id);
+          console.log('Found existing user with Google ID:', user.id);
+            // Update tokens
+            user = await storage.updateUser(user.id, {
+              access_token: accessToken,
+              refresh_token: refreshToken || user.refresh_token,
+            });
+            console.log('Updated user tokens:', user.id);
             return done(null, user);
           }
           
@@ -222,7 +243,9 @@ export async function setupAuth(app: Express) {
               // User exists with this email but no Google ID yet
               console.log('Updating existing user with Google ID:', user.id);
               user = await storage.updateUser(user.id, { 
-                google_id: googleId 
+                google_id: googleId, 
+                access_token: accessToken,
+                refresh_token: refreshToken || user.refresh_token,
               });
               return done(null, user);
             }
@@ -249,6 +272,8 @@ export async function setupAuth(app: Express) {
             display_name: displayName,
             password: hashedPassword,
             google_id: googleId,
+            access_token: accessToken,
+            refresh_token: refreshToken,
             email_verified: true,
             preferences: {
               theme: 'light',
@@ -417,7 +442,119 @@ export async function setupAuth(app: Express) {
     console.error('Failed to setup authentication:', error);
     throw error;
   }
+
+
+  // Middleware to verify user
+const authenticateUser = async (req, res, next) => {
+  try {
+    if (!req.body.userId) {
+      return res.status(400).json({ message: 'User ID required' });
+    }
+    const user = await storage.getUser(req.body.userId);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+    req.user = user; 
+    next();
+  } catch (error) {
+    console.error('Authentication error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+ 
+
+  // POST /api/sync-contacts
+app.post('/api/sync-contacts', authenticateUser, async (req: any, res: any) => {
+  try {
+    const { user } = req;
+    console.log('Syncing contacts for user:', user.id);
+
+    const oauth2Client = getOAuth2Client(user);
+
+    // Handle token refresh
+    oauth2Client.on('tokens', async (tokens) => {
+      if (tokens.access_token) {
+        await storage.updateUser(user.id, {
+          access_token: tokens.access_token,
+          refresh_token: tokens.refresh_token || user.refreshToken,
+        });
+      }
+    });
+
+    // Initialize Google People API client
+    const people = google.people({ version: 'v1', auth: oauth2Client });
+
+    let contacts: { googleId: string; name: string; email: string | null; phone: string | null }[] = [];
+    let nextPageToken: string | null = null;
+
+    // Paginated fetching of contacts
+    do {
+      const response = await people.people.connections.list({
+        resourceName: 'people/me',
+        personFields: 'names,emailAddresses,phoneNumbers',
+        pageSize: 1000,
+        pageToken: nextPageToken,
+      });
+
+      const batch = response.data.connections
+        ?.filter(
+          (person) =>
+            person.emailAddresses?.[0]?.value || person.names?.[0]?.displayName
+        )
+        .map((person) => ({
+          googleId: person.resourceName.split('/')[1], // Use googleId instead of id
+          name: person.names?.[0]?.displayName || 'Unknown',
+          email: person.emailAddresses?.[0]?.value || null,
+          phone: person.phoneNumbers?.[0]?.value || null,
+        })) || [];
+
+      contacts = [...contacts, ...batch];
+      nextPageToken = response.data.nextPageToken;
+    } while (nextPageToken);
+
+    // Save contacts with batch processing
+    await storage.saveContacts(user.id, contacts);
+
+    res.json({ contacts, count: contacts.length });
+  } catch (error: any) {
+    console.error('Error syncing contacts:', error.message, error.stack);
+    if (error.code === 401 || error.code === 403) {
+      res.status(401).json({ message: 'Google authentication failed' });
+    } else {
+      res.status(500).json({ message: 'Failed to sync contacts', error: error.message });
+    }
+  }
+});
+
+// GET /api/contacts
+app.get('/api/contacts', async (req, res) => {
+  try {
+    const { user } = req;
+    const contacts = await storage.getContactsByUserId(user.id);
+    res.json({ contacts });
+  } catch (error) {
+    console.error('Error fetching contacts:', error);
+    res.status(500).json({ message: 'Failed to fetch contacts' });
+  }
+});
+
+// // DELETE /api/contacts/:id
+// router.delete('/contacts/:id', verifyUser, async (req, res) => {
+//   try {
+//     const { user, params } = req;
+//     const contactId = params.id;
+//     await storage.deleteContact(user.id, contactId);
+//     res.status(204).send();
+//   } catch (error) {
+//     console.error('Error deleting contact:', error);
+//     res.status(500).json({ message: 'Failed to delete contact' });
+//   }
+// });
+
 }
+
+
+
 
 async function resetTestUserPassword() {
   try {

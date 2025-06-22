@@ -1,8 +1,8 @@
-import { users, passengers, itineraries, rideHistory, rideTracking, type User, type InsertUser } from "@shared/schema";
+import { users, passengers, itineraries, rideHistory, rideTracking, type User, type InsertUser, ContactSchema } from "@shared/schema";
 import session from "express-session";
 import createMemoryStore from "memorystore";
 import { db } from "./db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import connectPgSimple from "connect-pg-simple";
 import { pool } from "./db";
 
@@ -20,6 +20,14 @@ interface GuestUserParams {
   };
 }
 
+// Define the Contact interface to match the API and schema
+interface Contact {
+  googleId: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+}
+
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
@@ -35,6 +43,8 @@ export interface IStorage {
   verifyUserEmail(email: string): Promise<void>;
   sessionStore: session.Store;
   createGuestUser(params: GuestUserParams): Promise<User>;
+  saveContacts(userId: number, contacts: Contact[]): Promise<void>
+  getContactsByUserId(userId: number): Promise<Contact>;
 }
 
 class InMemoryStorage implements IStorage {
@@ -103,11 +113,11 @@ class InMemoryStorage implements IStorage {
     return guestUser;
   }
 
-  async getUser(id: number): Promise<User | undefined> {
-    const user = this.users.find(u => u.id === id);
-    console.log('Getting user by ID:', id, user ? 'found' : 'not found');
-    return user;
-  }
+  // async getUser(id: number): Promise<User | undefined> {
+  //   const user = this.users.find(u => u.id === id);
+  //   console.log('Getting user by ID:', id, user ? 'found' : 'not found');
+  //   return user;
+  // }
 
  async getUserByUsername(username: string): Promise<User | undefined> {
     const result = await db.select().from(users).where(eq(users.username, username));
@@ -165,6 +175,8 @@ class InMemoryStorage implements IStorage {
       },
       google_id: insertUser.google_id || null,
       display_name: insertUser.display_name || insertUser.username,
+      access_token: insertUser.access_token,
+      refresh_token: insertUser.refresh_token,
       avatar_url: insertUser.avatar_url || null,
       last_location: null,
       last_active: null
@@ -197,6 +209,7 @@ class InMemoryStorage implements IStorage {
     return updatedUser;
   }
 
+  
   async updateUserOTP(phone: string, otp: string, expiryTime: Date): Promise<void> {
     let user = await this.getUserByPhone(phone);
 
@@ -405,6 +418,8 @@ class PostgresStorage implements IStorage {
         email_verified: insertUser.email_verified || false,
         display_name: insertUser.display_name || insertUser.username,
         google_id: insertUser.google_id,
+        access_token: insertUser.access_token,
+        refresh_token: insertUser.refresh_token,
         avatar_url: insertUser.avatar_url,
         preferences: preferences
       })
@@ -428,6 +443,61 @@ class PostgresStorage implements IStorage {
 
     console.log('Updated user:', { id: updatedUser.id, username: updatedUser.username });
     return updatedUser;
+  }
+
+  async getContactsByUserId(userId: number): Promise<Contact[]> {
+    try {
+      const contacts = await db
+        .select({
+          googleId: ContactSchema.googleId,
+          name: ContactSchema.name,
+          email: ContactSchema.email,
+          phone: ContactSchema.phone,
+        })
+        .from(ContactSchema)
+        .where(eq(ContactSchema.userId, userId));
+
+      return contacts.map((contact) => ({
+        googleId: contact.googleId,
+        name: contact.name,
+        email: contact.email,
+        phone: contact.phone,
+      }));
+    } catch (error) {
+      console.error('Error in getContactsByUserId:', error);
+      throw new Error('Failed to fetch contacts');
+    }
+  }
+
+ async saveContacts(userId: number, contacts: Contact[]): Promise<void> {
+    try {
+      const batchSize = 500;
+      for (let i = 0; i < contacts.length; i += batchSize) {
+        const batch = contacts.slice(i, i + batchSize);
+        await db
+          .insert(ContactSchema)
+          .values(
+            batch.map((contact) => ({
+              userId,
+              googleId: contact.googleId,
+              name: contact.name,
+              email: contact.email || null,
+              phone: contact.phone || null,
+            }))
+          )
+        .onConflictDoUpdate({
+          target: [ContactSchema.id, ContactSchema.userId, ContactSchema.googleId],
+          set: {
+            name: sql`excluded.name`,
+            email: sql`excluded.email`,
+            phone: sql`excluded.phone`,
+          },
+        });
+      }
+    } catch (error) {
+      console.error('Error in saveContacts:', error);
+      throw error; // Re-throw to propagate to the endpoint
+    }
   }
 
   async updateUserOTP(phone: string, otp: string, expiryTime: Date): Promise<void> {

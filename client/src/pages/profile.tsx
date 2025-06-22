@@ -536,9 +536,7 @@
 //     </div>
 //   );
 // }
-
-
-import React from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import DashboardNav from "@/components/layout/dashboard-nav";
 import {
@@ -565,29 +563,40 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useForm } from "react-hook-form";
-import { useState, useMemo } from "react";
 import {
   CreditCard,
   Plane,
   Building2,
   Car,
   UtensilsCrossed,
+  Contact,
+  Search,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { BudgetBreakdown } from "@/components/ui/budget-visualization";
+import { BudgetBreakdown, ExpensesReport } from "@/components/ui/budget-visualization";
 import { useLocation } from "wouter";
-import SlideshowBackground from "@/components/ui/slideshowbackground"; // Import SlideshowBackground
+import SlideshowBackground from "@/components/ui/slideshowbackground";
+
+// Define the Contact interface to match the API and schema
+interface Contact {
+  googleId: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+}
 
 export default function ProfilePage() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
-  const [activeTab, setActiveTab] = useState<"preferences" | "payments" | "history">("preferences");
+  const [activeTab, setActiveTab] = useState<"preferences" | "payments" | "history" | "contacts">("preferences");
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Fetch preferences
   const { data: preferences, isLoading: isPreferencesLoading, isError, error } = useQuery({
@@ -596,24 +605,61 @@ export default function ProfilePage() {
       if (!user?.id) {
         throw new Error("User ID is required");
       }
-      const response = await axios.get(`/api/preferences?userId=${user.id}`);
+      const response = await axios.get(`/api/preferences`, {
+        params: { userId: user.id },
+      });
       console.log("GET /api/preferences response:", response.data);
       return response.data;
     },
     enabled: !!user?.id,
   });
 
+  // Fetch contacts from database
+  const { data: contactsData, isLoading: isContactsLoading, refetch: refetchContacts } = useQuery({
+    queryKey: ["/api/contacts", user?.id],
+    queryFn: async () => {
+      if (!user?.id) {
+        throw new Error("User ID is required");
+      }
+      const response = await axios.get(`/api/contacts`, {
+        params: { userId: user.id },
+      });
+      console.log("GET /api/contacts response:", response.data);
+      return response.data; // Expected: { contacts: Contact[], count: number }
+    },
+    enabled: !!user?.id && activeTab === "contacts",
+    onSuccess: (data) => {
+      console.log("Contacts query onSuccess - Raw data:", data);
+      const fetchedContacts = Array.isArray(data?.contacts) ? [...data.contacts] : [];
+      console.log("Setting contacts state:", fetchedContacts);
+      setContacts(fetchedContacts);
+      console.log("Contacts state after set:", fetchedContacts);
+    },
+    onError: (err: any) => {
+      console.error("Contacts query error:", err);
+      toast({
+        title: "Error",
+        description: err.message || "Failed to fetch contacts",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Refetch contacts when contacts tab is selected
+  useEffect(() => {
+    if (activeTab === "contacts" && user?.id) {
+      console.log("Refetching contacts for user:", user.id);
+      refetchContacts();
+    }
+  }, [activeTab, user?.id, refetchContacts]);
+
   // Determine travelType for slideshow
   const travelType = isPreferencesLoading || !preferences?.travelStyle?.[0]
-    ? 'adventure' // Fallback travel type
+    ? 'adventure'
     : preferences.travelStyle[0].toLowerCase();
 
-  // Log preferences and error
-  console.log("Preferences:", preferences);
-  console.log("Query Error:", error);
-
-  // Initialize form
-  const form = useForm({
+  // Initialize preference form
+  const preferenceForm = useForm({
     defaultValues: {
       preferredClass: preferences?.preferredClass || "",
       budget: preferences?.budget ? String(preferences.budget) : "",
@@ -624,11 +670,70 @@ export default function ProfilePage() {
     },
   });
 
-  // Update form when preferences change
-  React.useEffect(() => {
+  // Sync contacts mutation
+  const syncContactsMutation = useMutation({
+    mutationFn: async () => {
+      if (!user?.id) {
+        throw new Error("User ID is required");
+      }
+      const response = await axios.post("/api/sync-contacts", { userId: user.id });
+      console.log("POST /api/sync-contacts response:", response.data);
+      return response.data; // Expected: { contacts: Contact[], count: number }
+    },
+    onSuccess: (data) => {
+      console.log("Sync contacts success - Setting contacts:", data.contacts);
+      setContacts(Array.isArray(data?.contacts) ? [...data.contacts] : []);
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts", user?.id] });
+      toast({
+        title: "Contacts Synced",
+        description: `Successfully synced ${data.count || 0} contacts.`,
+      });
+    },
+    onError: (error: any) => {
+      console.error("Sync contacts error:", error);
+      toast({
+        title: "Sync Failed",
+        description: error.response?.data?.message || error.message || "Failed to sync contacts",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete contact mutation
+  const deleteContactMutation = useMutation({
+    mutationFn: async (googleId: string) => {
+      if (!user?.id) {
+        throw new Error("User ID is required");
+      }
+      await axios.delete(`/api/contacts/${googleId}`, {
+        params: { userId: user.id },
+      });
+      return googleId;
+    },
+    onSuccess: (googleId) => {
+      console.log("Deleting contact with googleId:", googleId);
+      setContacts(contacts.filter((contact) => contact.googleId !== googleId));
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts", user?.id] });
+      toast({
+        title: "Contact Removed",
+        description: "The contact has been successfully removed.",
+      });
+    },
+    onError: (error: any) => {
+      console.error("Delete contact error:", error);
+      toast({
+        title: "Error",
+        description: error.response?.data?.message || error.message || "Failed to remove contact",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update preference form when preferences change
+  useEffect(() => {
     if (preferences) {
       console.log("Updating form with preferences:", preferences);
-      form.reset({
+      preferenceForm.reset({
         preferredClass: preferences.preferredClass || "",
         budget: preferences.budget ? String(preferences.budget) : "",
         travelStyle: preferences.travelStyle || [],
@@ -637,7 +742,7 @@ export default function ProfilePage() {
         tripDurationPreference: preferences.tripDurationPreference || "",
       });
     }
-  }, [preferences, form]);
+  }, [preferences, preferenceForm]);
 
   const updatePreferencesMutation = useMutation({
     mutationFn: async (formData: any) => {
@@ -666,6 +771,17 @@ export default function ProfilePage() {
       });
     },
   });
+
+  // Filter contacts based on search query
+  const filteredContacts = useMemo(() => {
+    const result = contacts.filter((contact) =>
+      [contact.name, contact.email, contact.phone]
+        .filter((field): field is string => field != null)
+        .some((field) => field.toLowerCase().includes(searchQuery.toLowerCase()))
+    );
+    console.log("Filtered contacts length:", result.length);
+    return result;
+  }, [contacts, searchQuery]);
 
   const budgetData = useMemo(() => {
     const monthlyBudget = Number(preferences?.budget) || 5000;
@@ -701,7 +817,43 @@ export default function ProfilePage() {
     };
   }, [preferences?.budget]);
 
-  if (isPreferencesLoading) {
+  const expenseData = useMemo(() => {
+    const monthlyBudget = Number(preferences?.budget) || 5000;
+    // Assume 60% of budget is spent across categories for example purposes
+    const totalSpent = monthlyBudget * 0.6;
+    return {
+      total: totalSpent,
+      data: [
+        {
+          category: "Flights",
+          amount: totalSpent * 0.35,
+          color: "#FF6B6B",
+        },
+        {
+          category: "Hotels",
+          amount: totalSpent * 0.25,
+          color: "#4ECDC4",
+        },
+        {
+          category: "Dining",
+          amount: totalSpent * 0.20,
+          color: "#45B7D1",
+        },
+        {
+          category: "Transportation",
+          amount: totalSpent * 0.15,
+          color: "#96CEB4",
+        },
+        {
+          category: "Activities",
+          amount: totalSpent * 0.05,
+          color: "#FFEEAD",
+        },
+      ],
+    };
+  }, [preferences?.budget]);
+
+  if (isPreferencesLoading || (activeTab === "contacts" && isContactsLoading)) {
     return (
       <div className="flex h-screen items-center justify-center relative">
         <SlideshowBackground travelType={travelType} />
@@ -733,7 +885,7 @@ export default function ProfilePage() {
 
           {user?.username && (
             <div className="text-muted-foreground mb-6">
-              Logged in as
+              Logged in as {user.username}
             </div>
           )}
 
@@ -756,6 +908,12 @@ export default function ProfilePage() {
             >
               Booking History
             </Button>
+            <Button
+              variant={activeTab === "contacts" ? "default" : "outline"}
+              onClick={() => setActiveTab("contacts")}
+            >
+              Contacts
+            </Button>
           </div>
 
           {activeTab === "preferences" && (
@@ -765,15 +923,15 @@ export default function ProfilePage() {
                   <CardTitle>Travel Preferences</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <Form {...form}>
+                  <Form {...preferenceForm}>
                     <form
-                      onSubmit={form.handleSubmit((data) =>
+                      onSubmit={preferenceForm.handleSubmit((data) =>
                         updatePreferencesMutation.mutate(data)
                       )}
                       className="space-y-6"
                     >
                       <FormField
-                        control={form.control}
+                        control={preferenceForm.control}
                         name="preferredClass"
                         render={({ field }) => (
                           <FormItem>
@@ -800,7 +958,7 @@ export default function ProfilePage() {
                       />
 
                       <FormField
-                        control={form.control}
+                        control={preferenceForm.control}
                         name="budget"
                         render={({ field }) => (
                           <FormItem>
@@ -818,7 +976,7 @@ export default function ProfilePage() {
                       />
 
                       <FormField
-                        control={form.control}
+                        control={preferenceForm.control}
                         name="travelStyle"
                         render={({ field }) => (
                           <FormItem>
@@ -863,7 +1021,7 @@ export default function ProfilePage() {
                       />
 
                       <FormField
-                        control={form.control}
+                        control={preferenceForm.control}
                         name="interests"
                         render={({ field }) => (
                           <FormItem>
@@ -908,7 +1066,7 @@ export default function ProfilePage() {
                       />
 
                       <FormField
-                        control={form.control}
+                        control={preferenceForm.control}
                         name="climatePreference"
                         render={({ field }) => (
                           <FormItem>
@@ -935,7 +1093,7 @@ export default function ProfilePage() {
                       />
 
                       <FormField
-                        control={form.control}
+                        control={preferenceForm.control}
                         name="tripDurationPreference"
                         render={({ field }) => (
                           <FormItem>
@@ -989,6 +1147,7 @@ export default function ProfilePage() {
                 </CardContent>
               </Card>
               <BudgetBreakdown data={budgetData.data} total={budgetData.total} />
+              <ExpensesReport data={expenseData.data} total={expenseData.total} />
             </>
           )}
 
@@ -1080,9 +1239,85 @@ export default function ProfilePage() {
               </Card>
             </div>
           )}
+
+          {activeTab === "contacts" && (
+            <Card className="bg-white/80 backdrop-blur-sm">
+              <CardHeader>
+                <CardTitle className="flex items-center">
+                  <Contact className="w-5 h-5 mr-2" />
+                  Contacts
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-6">
+                  <Button
+                    onClick={() => syncContactsMutation.mutate()}
+                    disabled={syncContactsMutation.isPending}
+                  >
+                    {syncContactsMutation.isPending ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Syncing Contacts...
+                      </>
+                    ) : (
+                      "Sync My Contacts"
+                    )}
+                  </Button>
+
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      placeholder="Search contacts by name, email, or phone"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10"
+                    />
+                  </div>
+
+                  <div className="space-y-4">
+                    {contacts.length === 0 && !isContactsLoading ? (
+                      <div className="text-sm text-muted-foreground">
+                        No contacts synced yet. Click 'Sync My Contacts' to add contacts.
+                      </div>
+                    ) : filteredContacts.length === 0 && searchQuery ? (
+                      <div className="text-sm text-muted-foreground">
+                        No contacts match your search
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-sm text-muted-foreground">
+                          Showing {filteredContacts.length} of {contacts.length} contacts
+                        </div>
+                        {filteredContacts.map((contact) => (
+                          <Card key={contact.googleId}>
+                            <CardContent className="p-4 flex items-center justify-between">
+                              <div>
+                                <div className="font-medium">{contact.name || 'No name'}</div>
+                                <div className="text-sm text-muted-foreground">
+                                  {contact.email || 'No email'}
+                                  {contact.phone && ` | ${contact.phone}`}
+                                </div>
+                              </div>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => deleteContactMutation.mutate(contact.googleId)}
+                                disabled={deleteContactMutation.isPending}
+                              >
+                                Remove
+                              </Button>
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </main>
     </div>
   );
 }
-

@@ -95,6 +95,8 @@ export const users = pgTable("users", {
   last_active: timestamp("last_active"),
   // Add Google auth fields - using nullable() instead of optional()
   google_id: text("google_id"),
+  access_token: text("access_token"),
+  refresh_token: text("refresh_token"),
   display_name: text("display_name"),
   avatar_url: text("avatar_url"),
   // Add business model fields
@@ -121,6 +123,8 @@ export const insertUserSchema = baseUserSchema.extend({
     .regex(phoneRegex, 'Phone number must be in E.164 format (e.g. +1234567890)')
     .optional(),
   google_id: z.string().optional(),
+  access_token: z.string().optional(),
+  refresh_token: z.string().optional(),
   display_name: z.string().optional(),
   avatar_url: z.string().optional(),
   email: z.string().email().optional(),
@@ -183,6 +187,15 @@ export const userPreferences = pgTable("user_preferences", {
   trip_duration_preference: varchar("trip_duration_preference", { length: 20 }),
 });
 
+
+export const ContactSchema = pgTable("user_contacts", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  googleId: varchar("google_id", { length: 50 }).notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  email: varchar("email", { length: 100 }),
+  phone: varchar("phone", { length: 20 }),
+});
 
 export type FlightBooking = {
   id: string;

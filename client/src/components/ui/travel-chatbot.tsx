@@ -16,7 +16,9 @@ import {
   Globe, 
   Clock, 
   DollarSign, 
-  Plane 
+  Plane,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { Input } from './input';
 import { Button } from './button';
@@ -58,6 +60,10 @@ interface ChatMessage {
     relatedTopics?: string[];
     followUpQuestions?: string[];
   };
+}
+
+interface TravelChatbotProps {
+  isOpen: boolean;
 }
 
 // export function TravelChatbot() {
@@ -389,14 +395,14 @@ interface ChatMessage {
 //   );
 // }
 
-export function TravelChatbot() {
+export function TravelChatbot({ isOpen }: TravelChatbotProps) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
       content:
         "👋 Hello! " +
-        user?.username +
+        (user?.username || 'Traveler') +
         ", I'm your AI travel companion. I specialize in:\n\n" +
         "🌍 Creating personalized travel plans\n" +
         "🏨 Finding perfect accommodations\n" +
@@ -419,9 +425,47 @@ export function TravelChatbot() {
   ]);
   const [inputValue, setInputValue] = useState('');
   const [isListening, setIsListening] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const recognition = useRef<any>(null);
+
+  // Stop speech synthesis
+  const stopSpeech = () => {
+    if (window.speechSynthesis && window.speechSynthesis.speaking) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
+  // Toggle mute state
+  const toggleMute = () => {
+    setIsMuted(prev => {
+      const newMutedState = !prev;
+      if (newMutedState) {
+        stopSpeech(); // Stop speech when muting
+      }
+      return newMutedState;
+    });
+  };
+
+  // Cleanup speech when isOpen changes or component unmounts
+  useEffect(() => {
+    if (!isOpen) {
+      stopSpeech();
+      if (recognition.current && isListening) {
+        recognition.current.stop();
+        setIsListening(false);
+      }
+    }
+
+    // Cleanup on unmount
+    return () => {
+      stopSpeech();
+      if (recognition.current) {
+        recognition.current.stop();
+      }
+    };
+  }, [isOpen, isListening]);
 
   useEffect(() => {
     if ('webkitSpeechRecognition' in window) {
@@ -446,6 +490,12 @@ export function TravelChatbot() {
         setIsListening(false);
       };
     }
+
+    return () => {
+      if (recognition.current) {
+        recognition.current.stop();
+      }
+    };
   }, []);
 
   const toggleVoiceInput = () => {
@@ -456,7 +506,7 @@ export function TravelChatbot() {
 
     if (isListening) {
       recognition.current.stop();
-    } else {
+    } else if (isOpen) {
       recognition.current.start();
       setIsListening(true);
     }
@@ -481,16 +531,16 @@ export function TravelChatbot() {
         role: 'assistant',
         content: data.response.message,
         timestamp: new Date(),
-        suggestions: data.response.suggestions || [], // Fallback to empty array
+        suggestions: data.response.suggestions || [],
         entities: data.response.entities,
         recommendations: data.response.recommendations,
         context: {
-          followUpQuestions: data.response.context?.followUpQuestions || [] // Fallback to empty array
+          followUpQuestions: data.response.context?.followUpQuestions || []
         }
       };
       setMessages(prev => [...prev, newMessage]);
 
-      if (data.response.context?.followUpQuestions?.length > 0) {
+      if (isOpen && !isMuted && data.response.context?.followUpQuestions?.length > 0) {
         speakResponse(data.response.message);
       }
     },
@@ -500,7 +550,7 @@ export function TravelChatbot() {
   });
 
   const speakResponse = (text: string) => {
-    if ('speechSynthesis' in window) {
+    if (isOpen && !isMuted && 'speechSynthesis' in window) {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = 'en-US';
       utterance.rate = 1;
@@ -674,7 +724,7 @@ export function TravelChatbot() {
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="flex gap-4 mb-4"
+              className="flex gap-4 mb-2"
             >
               <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
                 <Loader2 className="w-6 h-6 text-primary animate-spin" />
@@ -691,8 +741,8 @@ export function TravelChatbot() {
         </AnimatePresence>
       </ScrollArea>
 
-      <div className="p-6 border-t bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="flex gap-2">
+      <div className="p-2 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="flex items-center gap-2">
           <Input
             ref={inputRef}
             value={inputValue}
@@ -704,8 +754,22 @@ export function TravelChatbot() {
           <Button
             variant="outline"
             size="icon"
+            className={`transition-colors ${isMuted ? 'bg-gray-200 hover:bg-gray-300' : ''}`}
+            onClick={toggleMute}
+            title={isMuted ? "Unmute speech" : "Mute speech"}
+          >
+            {isMuted ? (
+              <VolumeX className="w-4 h-4" />
+            ) : (
+              <Volume2 className="w-4 h-4" />
+            )}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
             className={`transition-colors ${isListening ? 'bg-red-100 hover:bg-red-200' : ''}`}
             onClick={toggleVoiceInput}
+            title={isListening ? "Stop listening" : "Start voice input"}
           >
             {isListening ? (
               <MicOff className="w-4 h-4" />
@@ -717,6 +781,7 @@ export function TravelChatbot() {
             onClick={() => handleSend()}
             disabled={chatMutation.isPending || !inputValue.trim()}
             size="icon"
+            title="Send message"
           >
             {chatMutation.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
