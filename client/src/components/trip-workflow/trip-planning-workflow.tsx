@@ -9,7 +9,7 @@ import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { LocationSearch } from '@/components/ui/location-search';
+import { LocationSearch, Location } from '@/components/ui/location-search';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TripPlanView } from '@/components/ui/trip-plan-view';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -61,12 +61,12 @@ export function TripPlanningWorkflow() {
   const [tripPlan, setTripPlan] = useState<TripPlan | null>(null);
 
   // Function to handle destination selection
-  const handleDestinationSelect = (destination: string) => {
-    setFormData({
-      ...formData,
-      destination,
-    });
-  };
+const handleDestinationSelect = (location: Location | null) => {
+  setFormData({
+    ...formData,
+    destination: location ? `${location.name}, ${location.country}` : '',
+  });
+};
 
   // Function to handle travel prompt input
   const handleTravelPromptChange = (travelPrompt: string) => {

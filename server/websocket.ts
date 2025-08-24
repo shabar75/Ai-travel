@@ -623,7 +623,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import type { Socket } from 'socket.io';
 import { isInGmailContacts } from './services/googleContactsService';
 import { storage } from './storage';
-import debounce from 'lodash/debounce';
+import debounce from 'lodash/debounce.js';
 
 interface User {
   id: number;

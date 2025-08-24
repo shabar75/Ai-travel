@@ -59,14 +59,14 @@ class InMemoryStorage implements IStorage {
     console.log('InMemoryStorage initialized');
   }
 
-  async updateUserPassword(id: number, hashedPassword: string): Promise<void> {
-    const user = await this.getUser(id);
-    if (!user) {
-      throw new Error(`User with ID ${id} not found`);
-    }
-    user.password = hashedPassword;
-    console.log('Updated password for user:', id);
-  }
+  // async updateUserPassword(id: number, hashedPassword: string): Promise<void> {
+  //   const user = await this.getUser(id);
+  //   if (!user) {
+  //     throw new Error(`User with ID ${id} not found`);
+  //   }
+  //   user.password = hashedPassword;
+  //   console.log('Updated password for user:', id);
+  // }
 
   async createGuestUser(params: GuestUserParams): Promise<User> {
     console.log('Creating guest user with params:', params);

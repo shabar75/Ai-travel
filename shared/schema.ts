@@ -187,6 +187,17 @@ export const userPreferences = pgTable("user_preferences", {
   trip_duration_preference: varchar("trip_duration_preference", { length: 20 }),
 });
 
+export const airports = pgTable("airports", {
+  id: serial("id").primaryKey(),
+  code: varchar("code", { length: 10 }).notNull().unique(),
+  name: varchar("name", { length: 255 }).notNull(),
+  city: varchar("city", { length: 100 }).notNull(),
+  country: varchar("country", { length: 100 }).notNull(),
+  continent: varchar("continent", { length: 50 }),
+  latitude: decimal("latitude", { precision: 9, scale: 6 }),
+  longitude: decimal("longitude", { precision: 9, scale: 6 }),
+  timezone: varchar("timezone", { length: 50 }),
+});
 
 export const ContactSchema = pgTable("user_contacts", {
   id: serial("id").primaryKey(),

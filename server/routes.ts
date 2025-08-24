@@ -1,9 +1,12 @@
 import type { Express } from "express";
+import express from "express";
+import fetch from "node-fetch";
+import NodeCache from "node-cache";
 import { createServer, type Server } from "http";
 import { setupAuth, hashPassword, comparePasswords } from "./auth";
 import { aiService } from "./services/aiService";
 import { db } from './db';
-import { users } from '@shared/schema';
+import { users, airports } from '@shared/schema';
 import * as schema from '@shared/schema';
 import { storage } from './storage';
 import { paymentService } from "./services/paymentService";
@@ -34,6 +37,29 @@ import aiTripPlannerRoutes from "./routes/ai-trip-planner";
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+
+import { URLSearchParams } from "url"; // for safety in CommonJS
+
+// Initialize in-memory cache
+const cache = new NodeCache({ stdTTL: 3600, checkperiod: 120 }); // Cache for 1 hour
+
+
+// Mock flight data (replace with your database logic)
+// const flights = {
+//   'flight-QA8533-2025-08-03': {
+//     id: 'flight-QA8533-2025-08-03',
+//     airline: 'Qatar Airways',
+//     from: 'AMS',
+//     to: 'CDG',
+//     departure: '2025-08-03T07:30:00.000Z',
+//     arrival: '2025-08-03T09:30:00.000Z',
+//     price: 260.00,
+//     class: 'Economy',
+//     stops: 1,
+//     duration: '2h 0m',
+//   },
+//   // Add more flights as needed
+// };
 
 // Environment configuration
 const isDevelopment = process.env.NODE_ENV !== 'production';
@@ -1624,130 +1650,219 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Keep existing routes...
-  app.get("/api/hotels", async (req, res) => {
-    try {
-      const { location, checkIn, checkOut, guests, rating, priceRange } = req.query;
+  // app.get("/api/hotels", async (req, res) => {
+  //   try {
+  //     const { location, checkIn, checkOut, guests, rating, priceRange } = req.query;
       
-      // Validate required parameters
-      if (!location) {
-        return res.status(400).json({ message: 'Location is required' });
-      }
+  //     // Validate required parameters
+  //     if (!location) {
+  //       return res.status(400).json({ message: 'Location is required' });
+  //     }
       
-      console.log('Hotel search params:', { location, checkIn, checkOut, guests, rating, priceRange });
+  //     console.log('Hotel search params:', { location, checkIn, checkOut, guests, rating, priceRange });
       
-      // Try to get real-time hotel data from RapidAPI
-      try {
-        if (location && checkIn && checkOut) {
-          const guestCount = guests ? parseInt(guests as string) : 2;
+  //     // Try to get real-time hotel data from RapidAPI
+  //     try {
+  //       if (location && checkIn && checkOut) {
+  //         const guestCount = guests ? parseInt(guests as string) : 2;
           
-          // Use RapidAPI for real-time hotel data
-          const rapidApiHotels = await rapidApiService.searchHotels(
-            location as string,
-            checkIn as string,
-            checkOut as string,
-            guestCount
-          );
+  //         // Use RapidAPI for real-time hotel data
+  //         const rapidApiHotels = await rapidApiService.searchHotels(
+  //           location as string,
+  //           checkIn as string,
+  //           checkOut as string,
+  //           guestCount
+  //         );
           
-          if (rapidApiHotels && rapidApiHotels.length > 0) {
-            console.log(`Retrieved ${rapidApiHotels.length} hotels from RapidAPI`);
-            return res.json(rapidApiHotels);
-          }
-        }
+  //         if (rapidApiHotels && rapidApiHotels.length > 0) {
+  //           console.log(`Retrieved ${rapidApiHotels.length} hotels from RapidAPI`);
+  //           return res.json(rapidApiHotels);
+  //         }
+  //       }
         
-        // If RapidAPI doesn't return results, fallback to our internal hotel service
-        console.log('Falling back to internal hotel service');
-        const internalHotels = await hotelService.searchHotels({
-          location: location as string,
-          rating: rating ? parseInt(rating as string) : undefined,
-          priceRange: priceRange as string,
-        });
+  //       // If RapidAPI doesn't return results, fallback to our internal hotel service
+  //       console.log('Falling back to internal hotel service');
+  //       const internalHotels = await hotelService.searchHotels({
+  //         location: location as string,
+  //         rating: rating ? parseInt(rating as string) : undefined,
+  //         priceRange: priceRange as string,
+  //       });
         
-        if (internalHotels && internalHotels.length > 0) {
-          console.log(`Retrieved ${internalHotels.length} hotels from internal service`);
-          return res.json(internalHotels);
-        }
+  //       if (internalHotels && internalHotels.length > 0) {
+  //         console.log(`Retrieved ${internalHotels.length} hotels from internal service`);
+  //         return res.json(internalHotels);
+  //       }
         
-        // If no results are found with either service
-        return res.json({
-          hotels: [],
-          message: 'No hotels found matching your criteria. Try different search parameters.'
-        });
+  //       // If no results are found with either service
+  //       return res.json({
+  //         hotels: [],
+  //         message: 'No hotels found matching your criteria. Try different search parameters.'
+  //       });
 
-      } catch (apiError) {
-        console.error('Hotel API search error:', apiError);
+  //     } catch (apiError) {
+  //       console.error('Hotel API search error:', apiError);
         
-        // Try the internal service on API error
-        try {
-          const internalHotels = await hotelService.searchHotels({
-            location: location as string,
-            rating: rating ? parseInt(rating as string) : undefined,
-            priceRange: priceRange as string,
-          });
+  //       // Try the internal service on API error
+  //       try {
+  //         const internalHotels = await hotelService.searchHotels({
+  //           location: location as string,
+  //           rating: rating ? parseInt(rating as string) : undefined,
+  //           priceRange: priceRange as string,
+  //         });
           
-          if (internalHotels && internalHotels.length > 0) {
-            console.log(`Retrieved ${internalHotels.length} hotels from internal service after API error`);
-            return res.json(internalHotels);
-          }
+  //         if (internalHotels && internalHotels.length > 0) {
+  //           console.log(`Retrieved ${internalHotels.length} hotels from internal service after API error`);
+  //           return res.json(internalHotels);
+  //         }
           
-          // If no hotels found with internal service either
-          return res.json({
-            hotels: [],
-            message: 'No hotels found matching your criteria. Try different search parameters.'
-          });
-        } catch (internalError) {
-          console.error('Internal hotel service error:', internalError);
-          return res.status(503).json({
-            message: 'Unable to fetch hotel data at this time. Please try again later.',
-            error: process.env.NODE_ENV === 'development' ? apiError.message : undefined
-          });
-        }
-      }
-    } catch (error) {
-      console.error('Hotel search error:', error);
-      res.status(500).json({
-        message: 'Failed to search for hotels', 
-        hotels: []
-      });
-    }
-  });
+  //         // If no hotels found with internal service either
+  //         return res.json({
+  //           hotels: [],
+  //           message: 'No hotels found matching your criteria. Try different search parameters.'
+  //         });
+  //       } catch (internalError) {
+  //         console.error('Internal hotel service error:', internalError);
+  //         return res.status(503).json({
+  //           message: 'Unable to fetch hotel data at this time. Please try again later.',
+  //           error: process.env.NODE_ENV === 'development' ? apiError.message : undefined
+  //         });
+  //       }
+  //     }
+  //   } catch (error) {
+  //     console.error('Hotel search error:', error);
+  //     res.status(500).json({
+  //       message: 'Failed to search for hotels', 
+  //       hotels: []
+  //     });
+  //   }
+  // });
 
-  app.get("/api/rides", async (req, res) => {
-    try {
-      const { from, to, type, passengers } = req.query;
+  // app.get("/api/rides", async (req, res) => {
+  //   try {
+  //     const { from, to, type, passengers } = req.query;
       
-      // Validate required parameters
-      if (!from) {
-        return res.status(400).json({ message: 'Origin location is required' });
-      }
+  //     // Validate required parameters
+  //     if (!from) {
+  //       return res.status(400).json({ message: 'Origin location is required' });
+  //     }
       
-      console.log('Ride search params:', { from, to, type, passengers });
+  //     console.log('Ride search params:', { from, to, type, passengers });
       
-      // Get real-time ride data from our ride service
-      const rides = await rideService.searchRides({
-        from: from as string,
-        to: to as string,
-        type: type as string,
-        passengers: passengers ? parseInt(passengers as string) : undefined
-      });
+  //     // Get real-time ride data from our ride service
+  //     const rides = await rideService.searchRides({
+  //       from: from as string,
+  //       to: to as string,
+  //       type: type as string,
+  //       passengers: passengers ? parseInt(passengers as string) : undefined
+  //     });
       
-      if (rides && rides.length > 0) {
-        console.log(`Retrieved ${rides.length} rides from ride service`);
-        return res.json(rides);
-      }
+  //     if (rides && rides.length > 0) {
+  //       console.log(`Retrieved ${rides.length} rides from ride service`);
+  //       return res.json(rides);
+  //     }
       
-      // If no rides were found, return empty array with message
-      return res.json({
-        rides: [],
-        message: 'No rides available for this route at the moment'
-      });
-    } catch (error) {
-      console.error('Ride search error:', error);
-      res.status(500).json({ 
-        message: 'Failed to search for rides',
-        rides: []
-      });
+  //     // If no rides were found, return empty array with message
+  //     return res.json({
+  //       rides: [],
+  //       message: 'No rides available for this route at the moment'
+  //     });
+  //   } catch (error) {
+  //     console.error('Ride search error:', error);
+  //     res.status(500).json({ 
+  //       message: 'Failed to search for rides',
+  //       rides: []
+  //     });
+  //   }
+  // });
+
+
+  // Body: { pickup: string, destination: string }
+app.post('/api/rides', async (req, res) => {
+  let { pickup, destination } = req.body;
+
+  if (!pickup || !destination) {
+    return res.status(400).json({ error: 'Pickup and destination are required' });
+  }
+
+  const cleanedPickup: string = await cleanAddress(pickup)
+  const cleanedDestination: string = await cleanAddress(destination); 
+
+  try {
+    // Step 1: Get coordinates for pickup
+    const pickupResponse = await axios.get(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(cleanedPickup)}&format=json`);
+    if (pickupResponse.data.length === 0) {
+      return res.status(404).json({ error: 'Pickup location not found' });
     }
-  });
+    const pickupLat = pickupResponse.data[0].lat;
+    const pickupLon = pickupResponse.data[0].lon;
+    const pickupName = pickupResponse.data[0].display_name;
+
+    // Step 2: Get coordinates for destination
+    const destinationResponse = await axios.get(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(cleanedDestination)}&format=json`);
+    if (destinationResponse.data.length === 0) {
+      return res.status(404).json({ error: 'Destination location not found' });
+    }
+    const destLat = destinationResponse.data[0].lat;
+    const destLon = destinationResponse.data[0].lon;
+    const destName = destinationResponse.data[0].display_name;
+
+    // Step 3: Get distance and duration using OSRM
+    const osrmUrl = `http://router.project-osrm.org/route/v1/driving/${pickupLon},${pickupLat};${destLon},${destLat}?overview=false`;
+    const osrmResponse = await axios.get(osrmUrl);
+    const route = osrmResponse.data.routes[0];
+    const distanceMeters = route.distance; // in meters
+    const durationSeconds = route.duration; // in seconds
+
+    // Step 4: Convert distance to kilometers and duration to minutes
+    const distanceKm = (distanceMeters / 1000).toFixed(2); // Convert meters to km, rounded to 2 decimal places
+    const durationMin = (durationSeconds / 60).toFixed(2); // Convert seconds to minutes, rounded to 2 decimal places
+
+    // Step 5: Generate deep links
+    const deepLinks = {
+      googleMapsWeb: `https://www.google.com/maps/dir/?api=1&origin=${pickupLat},${pickupLon}&destination=${destLat},${destLon}&travelmode=driving`,
+      googleMapsApp: `googlemaps://?saddr=${pickupLat},${pickupLon}&daddr=${destLat},${destLon}&directionsmode=driving`,
+      appleMaps: `maps://maps.apple.com/?sll=${pickupLat},${pickupLon}&daddr=${destLat},${destLon}&dirflg=d`,
+      openStreetMap: `https://www.openstreetmap.org/directions?engine=graphhopper_car&route=${pickupLat}%2C${pickupLon}%3B${destLat}%2C${destLon}`
+    };
+
+    const ridingLinks = {
+      
+        ola: `https://book.olacabs.com/?lat=${pickupLat}&lng=${pickupLon}&drop_lat=${destLat}&drop_lng=${destLon}`,
+        uber: `https://m.uber.com/ul/?action=setPickup&pickup[latitude]=${pickupLat}&pickup[longitude]=${pickupLon}&dropoff[latitude]=${destLat}&dropoff[longitude]=${destLon}`
+      
+    }
+
+    // Step 6: Prepare response
+    const response = {
+      pickup: {
+        name: pickupName,
+        lat: pickupLat,
+        lon: pickupLon
+      },
+      destination: {
+        name: destName,
+        lat: destLat,
+        lon: destLon
+      },
+      distance: {
+        meters: distanceMeters,
+        kilometers: parseFloat(distanceKm) // Return as number for cleaner JSON
+      },
+      duration: {
+        seconds: durationSeconds,
+        minutes: parseFloat(durationMin) // Return as number for cleaner JSON
+      },
+      deepLinks: deepLinks,
+
+      ridingLinks: ridingLinks
+    };
+
+    res.json(response);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
   
   app.get("/api/activities", async (req, res) => {
     try {
@@ -1849,50 +1964,134 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/dining", async (req, res) => {
+  // app.get("/api/dining", async (req, res) => {
+  //   try {
+  //     const { location, cuisine } = req.query;
+      
+  //     // Validate required parameters
+  //     if (!location) {
+  //       return res.status(400).json({ message: 'Location is required' });
+  //     }
+      
+  //     console.log('Restaurant search params:', { location, cuisine });
+      
+  //     // Try to get real-time restaurant data from RapidAPI
+  //     try {
+  //       const restaurants = await rapidApiService.searchRestaurants(
+  //         location as string, 
+  //         cuisine as string
+  //       );
+        
+  //       if (restaurants && restaurants.length > 0) {
+  //         console.log(`Retrieved ${restaurants.length} restaurants from RapidAPI`);
+  //         return res.json(restaurants);
+  //       }
+        
+  //       // If no results are found, return empty array with a message
+  //       return res.json({
+  //         restaurants: [],
+  //         message: 'No restaurants found for this location and cuisine'
+  //       });
+  //     } catch (apiError) {
+  //       console.error('Restaurant API search error:', apiError);
+  //       // Return an informative error
+  //       return res.status(503).json({
+  //         message: 'Unable to fetch restaurant data at this time. Please try again later.',
+  //         error: process.env.NODE_ENV === 'development' ? apiError.message : undefined
+  //       });
+  //     }
+  //   } catch (error) {
+  //     console.error('Restaurant search error:', error);
+  //     res.status(500).json({
+  //       message: 'Failed to search for restaurants', 
+  //       restaurants: []
+  //     });
+  //   }
+  // });
+
+
+  // Foursquare API base URL and headers
+const FOURSQUARE_API_URL = 'https://places-api.foursquare.com/places/search';
+const FOURSQUARE_API_KEY = process.env.FOURSQUARE_API_KEY || '';
+
+app.get("/api/dining", async (req: Request, res: Response) => {
+  try {
+    const { location, cuisine } = req.query;
+
+    // Validate required parameters
+    if (!location) {
+      return res.status(400).json({ message: 'Location is required' });
+    }
+
+    console.log('Restaurant search params:', { location, cuisine });
+
+    // Prepare Foursquare API request
+    const queryParams: any = {
+      query: cuisine ? `${cuisine} restaurant` : 'restaurant', // Combine cuisine with 'restaurant' for better results
+    };
+
+    // Handle location: assume 'll' (lat,long) or city name
+    if (typeof location === 'string' && location.match(/^-?\d+\.\d+,-?\d+\.\d+$/)) {
+      queryParams.ll = location; // e.g., "25.1972,55.2744"
+      queryParams.radius = 2000; // Match your cURL radius
+    } else {
+      queryParams.near = location; // e.g., "Dubai"
+    }
+
     try {
-      const { location, cuisine } = req.query;
-      
-      // Validate required parameters
-      if (!location) {
-        return res.status(400).json({ message: 'Location is required' });
+      const response = await axios.get(FOURSQUARE_API_URL, {
+        params: queryParams,
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${FOURSQUARE_API_KEY}`,
+          'X-Places-Api-Version': '2025-06-17',
+          'X-Users-Api-Version': '2025-06-17',
+        },
+      });
+
+      const restaurants = response.data.results || [];
+
+      if (restaurants.length > 0) {
+        // Transform Foursquare data to match app's expected format
+        const formattedRestaurants = restaurants.map((place: any) => ({
+          id: place.fsq_id,
+          name: place.name,
+          categories: place.categories.map((cat: any) => cat.name),
+          address: place.location.formatted_address,
+          distance: place.distance, // In meters
+          booking_url: place.website || (place.tel ? `tel:${place.tel}` : null), // Deeplink to website or phone
+          coordinates: {
+            latitude: place.location.latitude,
+            longitude: place.location.longitude,
+          },
+        }));
+
+        console.log(`Retrieved ${restaurants.length} restaurants from Foursquare`);
+        return res.json(formattedRestaurants);
       }
-      
-      console.log('Restaurant search params:', { location, cuisine });
-      
-      // Try to get real-time restaurant data from RapidAPI
-      try {
-        const restaurants = await rapidApiService.searchRestaurants(
-          location as string, 
-          cuisine as string
-        );
-        
-        if (restaurants && restaurants.length > 0) {
-          console.log(`Retrieved ${restaurants.length} restaurants from RapidAPI`);
-          return res.json(restaurants);
-        }
-        
-        // If no results are found, return empty array with a message
-        return res.json({
-          restaurants: [],
-          message: 'No restaurants found for this location and cuisine'
-        });
-      } catch (apiError) {
-        console.error('Restaurant API search error:', apiError);
-        // Return an informative error
-        return res.status(503).json({
-          message: 'Unable to fetch restaurant data at this time. Please try again later.',
-          error: process.env.NODE_ENV === 'development' ? apiError.message : undefined
-        });
-      }
-    } catch (error) {
-      console.error('Restaurant search error:', error);
-      res.status(500).json({
-        message: 'Failed to search for restaurants', 
-        restaurants: []
+
+      // If no results are found, return empty array with a message
+      return res.json({
+        restaurants: [],
+        message: 'No restaurants found for this location and cuisine',
+      });
+    } catch (apiError: any) {
+      console.error('Foursquare API search error:', apiError.message);
+      return res.status(503).json({
+        message: 'Unable to fetch restaurant data at this time. Please try again later.',
+        error: process.env.NODE_ENV === 'development' ? apiError.message : undefined,
       });
     }
-  });
+  } catch (error: any) {
+    console.error('Restaurant search error:', error.message);
+    res.status(500).json({
+      message: 'Failed to search for restaurants',
+      restaurants: [],
+    });
+  }
+});
+
+
 
   app.post("/api/payment/confirm/:paymentIntentId", async (req, res) => {
     try {
@@ -2601,6 +2800,7 @@ app.post('/api/background-image', async (req, res) => {
     }
   });
 
+
   app.get("/api/ai/proactive-suggestions", async (req, res) => {
     try {
       const isDevelopment = app.get("env") === "development";
@@ -3042,151 +3242,744 @@ app.post('/api/background-image', async (req, res) => {
   });
 
 
-  app.get("/api/flights/search", async (req, res) => {
-    try {
-      // Make sure we handle both parameter naming conventions
-      const { origin, destination, date, passengers, from, to } = req.query;
+  // app.get("/api/flights/search", async (req, res) => {
+  //   try {
+  //     // Make sure we handle both parameter naming conventions
+  //     const { origin, destination, date, passengers, from, to } = req.query;
       
-      // Use either origin/destination or from/to parameter sets
-      const originCode = origin || from;
-      const destinationCode = destination || to;
+  //     // Use either origin/destination or from/to parameter sets
+  //     const originCode = origin || from;
+  //     const destinationCode = destination || to;
 
-      // Validate required parameters
-      if (!originCode || !destinationCode || !date) {
-        return res.status(400).json({ 
-          message: 'Origin, destination, and date are required parameters',
-          flights: []
-        });
-      }
+  //     // Validate required parameters
+  //     if (!originCode || !destinationCode || !date) {
+  //       return res.status(400).json({ 
+  //         message: 'Origin, destination, and date are required parameters',
+  //         flights: []
+  //       });
+  //     }
 
-      console.log('Searching flights with params:', { origin: originCode, destination: destinationCode, date, passengers });
+  //     console.log('Searching flights with params:', { origin: originCode, destination: destinationCode, date, passengers });
 
-      // Use real-time flight data from available APIs
-      try {
-        // Use IATA codes for airports
-        const fromCode = String(originCode).trim().toUpperCase();
-        const toCode = String(destinationCode).trim().toUpperCase();
-        const flightDate = String(date);
-        const passengerCount = passengers ? parseInt(String(passengers)) : 1;
+  //     // Use real-time flight data from available APIs
+  //     try {
+  //       // Use IATA codes for airports
+  //       const fromCode = String(originCode).trim().toUpperCase();
+  //       const toCode = String(destinationCode).trim().toUpperCase();
+  //       const flightDate = String(date);
+  //       const passengerCount = passengers ? parseInt(String(passengers)) : 1;
 
-        // First try the RapidAPI service (Skyscanner)
-        try {
-          console.log(`Attempting RapidAPI flight search: ${fromCode} to ${toCode} on ${flightDate}`);
-          const flights = await rapidApiService.searchFlights(
-            fromCode, 
-            toCode, 
-            flightDate, 
-            undefined, // returnDate
-            passengerCount
-          );
+  //       // First try the RapidAPI service (Skyscanner)
+  //       try {
+  //         console.log(`Attempting RapidAPI flight search: ${fromCode} to ${toCode} on ${flightDate}`);
+  //         const flights = await rapidApiService.searchFlights(
+  //           fromCode, 
+  //           toCode, 
+  //           flightDate, 
+  //           undefined, // returnDate
+  //           passengerCount
+  //         );
 
-          console.log('RapidAPI response type:', typeof flights);
-          console.log('RapidAPI response array?', Array.isArray(flights));
-          console.log('RapidAPI response length:', flights ? flights.length : 'undefined');
+  //         console.log('RapidAPI response type:', typeof flights);
+  //         console.log('RapidAPI response array?', Array.isArray(flights));
+  //         console.log('RapidAPI response length:', flights ? flights.length : 'undefined');
 
-          if (flights && flights.length > 0) {
-            console.log(`Retrieved ${flights.length} flights from RapidAPI`);
-            return res.json(flights);
-          }
-        } catch (rapidApiError) {
-          console.error('RapidAPI flight search error:', rapidApiError);
-          // Continue to next data source
-        }
+  //         if (flights && flights.length > 0) {
+  //           console.log(`Retrieved ${flights.length} flights from RapidAPI`);
+  //           return res.json(flights);
+  //         }
+  //       } catch (rapidApiError) {
+  //         console.error('RapidAPI flight search error:', rapidApiError);
+  //         // Continue to next data source
+  //       }
 
-        // Try Aviation API if RapidAPI returns no results
-        console.log('Trying Aviation API for flight data');
-        try {
-          const aviationFlights = await flightService.searchFlights({
-            dep_iata: fromCode,
-            arr_iata: toCode, 
-            flight_date: flightDate
-          });
+  //       // Try Aviation API if RapidAPI returns no results
+  //       console.log('Trying Aviation API for flight data');
+  //       try {
+  //         const aviationFlights = await flightService.searchFlights({
+  //           dep_iata: fromCode,
+  //           arr_iata: toCode, 
+  //           flight_date: flightDate
+  //         });
 
-          if (aviationFlights && aviationFlights.length > 0) {
-            // Transform the data to match our application's format
-            const formattedFlights = aviationFlights.map(flight => {
-              // Calculate a consistent price based on route distance
-              // This would ideally come from a pricing API in production
-              const originCode = flight.departure.iata || '';
-              const destCode = flight.arrival.iata || '';
+  //         if (aviationFlights && aviationFlights.length > 0) {
+  //           // Transform the data to match our application's format
+  //           const formattedFlights = aviationFlights.map(flight => {
+  //             // Calculate a consistent price based on route distance
+  //             // This would ideally come from a pricing API in production
+  //             const originCode = flight.departure.iata || '';
+  //             const destCode = flight.arrival.iata || '';
               
-              return {
-                id: `flight-${flight.flight.iata}-${new Date(flight.departure.scheduled).toISOString().split('T')[0]}`,
-                airline: flight.airline.name,
-                flightNumber: flight.flight.iata,
-                from: flight.departure.iata,
-                to: flight.arrival.iata,
-                departure: flight.departure.scheduled,
-                arrival: flight.arrival.scheduled,
-                departureAirport: flight.departure.airport,
-                arrivalAirport: flight.arrival.airport,
-                price: "Check at booking", // Price data would come from a separate pricing API in production
-                class: 'Economy',
-                availableSeats: "Limited availability", // Seat availability would come from a separate inventory API
-                duration: calculateDuration(new Date(flight.departure.scheduled), new Date(flight.arrival.scheduled)),
-                stops: 0,
-                status: flight.flight_status
-              };
-            });
+  //             return {
+  //               id: `flight-${flight.flight.iata}-${new Date(flight.departure.scheduled).toISOString().split('T')[0]}`,
+  //               airline: flight.airline.name,
+  //               flightNumber: flight.flight.iata,
+  //               from: flight.departure.iata,
+  //               to: flight.arrival.iata,
+  //               departure: flight.departure.scheduled,
+  //               arrival: flight.arrival.scheduled,
+  //               departureAirport: flight.departure.airport,
+  //               arrivalAirport: flight.arrival.airport,
+  //               price: "Check at booking", // Price data would come from a separate pricing API in production
+  //               class: 'Economy',
+  //               availableSeats: "Limited availability", // Seat availability would come from a separate inventory API
+  //               duration: calculateDuration(new Date(flight.departure.scheduled), new Date(flight.arrival.scheduled)),
+  //               stops: 0,
+  //               status: flight.flight_status
+  //             };
+  //           });
             
-            console.log(`Retrieved ${formattedFlights.length} flights from Aviation API`);
-            return res.json(formattedFlights);
+  //           console.log(`Retrieved ${formattedFlights.length} flights from Aviation API`);
+  //           return res.json(formattedFlights);
+  //         }
+  //       } catch (aviationApiError) {
+  //         console.error('Aviation API flight search error:', aviationApiError);
+  //         // Continue to return empty results
+  //       }
+
+  //       // Fallback if all API attempts were made but no flights were found
+  //       console.log('All flight data sources tried, but no flights found. Using generated sample flight data.');
+        
+  //       // Use generated sample flight data instead of returning empty results
+  //       try {
+  //         // Use the imported generateSampleFlights function
+  //         const sampleFlights = generateSampleFlights(
+  //           fromCode, 
+  //           toCode, 
+  //           flightDate,
+  //           8  // Generate 8 sample flights
+  //         );
+          
+  //         console.log(`Generated ${sampleFlights.length} sample flights for demonstration`);
+  //         return res.json(sampleFlights);
+  //       } catch (generateError) {
+  //         console.error('Error generating sample flights:', generateError);
+          
+  //         // In case of generation error, return the standard empty response
+  //         const rapidApiKeyAvailable = process.env.RAPID_API_KEY ? true : false;
+  //         const aviationApiKeyAvailable = process.env.AVIATION_API_KEY ? true : false;
+          
+  //         return res.json({
+  //           flights: [],
+  //           error: true,
+  //           message: 'No flights available for this route',
+  //           apiStatus: {
+  //             rapidApi: rapidApiKeyAvailable ? 'Endpoint returned no results' : 'API key not configured',
+  //             aviationStack: aviationApiKeyAvailable ? 'Free tier limitations for flight search' : 'API key not configured'
+  //           }
+  //         });
+  //       }
+  //     } catch (apiError) {
+  //       console.error('All flight search APIs failed:', apiError);
+  //       // Return informative error
+  //       return res.status(503).json({
+  //         message: 'Unable to fetch flight data at this time. Please try again later.',
+  //         error: process.env.NODE_ENV === 'development' ? apiError.message : undefined,
+  //         flights: []
+  //       });
+  //     }
+  //   } catch (error) {
+  //     console.error('Flight search error:', error);
+  //     res.status(500).json({
+  //       message: error instanceof Error ? error.message : 'Failed to search flights',
+  //       flights: []
+  //     });
+  //   }
+  // });
+
+
+// new implementation for flights-search
+// async function getAmadeusToken() {
+//   const res = await fetch("https://test.api.amadeus.com/v1/security/oauth2/token", {
+//     method: "POST",
+//     headers: { "Content-Type": "application/x-www-form-urlencoded" },
+//     body: new URLSearchParams({
+//       grant_type: "client_credentials",
+//       client_id: process.env.AMADEUS_API_KEY,
+//       client_secret: process.env.AMADEUS_API_SECRET,
+//     }),
+//   });
+
+//   const data = await res.json();
+//   return data.access_token;
+// }
+
+
+// Optimized getAmadeusToken with in-memory caching
+async function getAmadeusToken(): Promise<string> {
+  const cacheKey = "amadeus:token";
+  const cachedToken = cache.get(cacheKey);
+  if (cachedToken) return cachedToken;
+
+  const start = Date.now();
+  const response = await fetch("https://test.api.amadeus.com/v1/security/oauth2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: process.env.AMADEUS_API_KEY!,
+      client_secret: process.env.AMADEUS_API_SECRET!,
+    }),
+    // @ts-ignore
+    timeout: 5000,
+  });
+  console.log(`Token fetch took ${Date.now() - start}ms`);
+
+  if (!response.ok) {
+    throw new Error(`Token fetch failed: ${response.status} ${response.statusText}`);
+  }
+
+  const { access_token, expires_in } = await response.json();
+  cache.set(cacheKey, access_token, expires_in - 60); // Cache until expiry
+  return access_token;
+}
+
+async function cleanAddress(address: string): Promise<string> {
+  // List of Indian states, union territories, and common country names to exclude
+  const statesAndCountries: string[] = [
+    'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat',
+    'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh',
+    'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab',
+    'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh',
+    'Uttarakhand', 'West Bengal', 'Andaman and Nicobar', 'Chandigarh', 'Dadra and Nagar Haveli',
+    'Daman and Diu', 'Delhi', 'Lakshadweep', 'Puducherry', 'India', 'भारत'
+  ];
+
+  // Split the address by commas and trim each part
+  const parts: string[] = address.split(',').map(part => part.trim());
+
+  // Filter out pincodes (6-digit numbers), states, districts, and countries
+  const filteredParts: string[] = parts.filter(part => {
+    // Exclude pincodes (6-digit numbers)
+    if (/^\d{6}$/.test(part)) return false;
+    // Exclude states and countries
+    if (statesAndCountries.includes(part)) return false;
+    // Exclude districts (e.g., "NTR", "Penamaluru") - heuristic for short non-alphabetic names
+    if (part.length <= 4 && !/^[A-Za-z\s]+$/.test(part)) return false;
+    return true;
+  });
+
+  // Join parts, remove commas, replace spaces with '+', and preserve dots
+  const cleaned: string = filteredParts
+    .join(' ')
+    .replace(/,/g, '') // Remove any remaining commas
+    .replace(/\s+/g, '+') // Replace spaces with '+'
+    .replace(/\++/g, '+'); // Ensure no double '+' signs
+
+  return cleaned;
+}
+
+
+
+// Retry logic for rate limits
+async function fetchWithRetry(url: string, options: any, retries = 3, backoff = 1000): Promise<any> {
+  for (let i = 0; i < retries; i++) {
+    const res = await fetch(url, options);
+    if (res.status === 429 && i < retries - 1) {
+      console.warn(`Rate limit hit, retrying in ${backoff * Math.pow(2, i)}ms`);
+      await new Promise((resolve) => setTimeout(resolve, backoff * Math.pow(2, i)));
+      continue;
+    }
+    return res;
+  }
+  throw new Error("Max retries reached for rate limit");
+}
+
+
+//hotels api
+// app.get("/api/meta/hotels/search", async (req, res) => {
+
+//   try {
+//     const { cityCode, checkInDate, checkOutDate, adults = "1" } = req.query;
+
+//       if (!cityCode || !checkInDate || !checkOutDate) {
+//       return res.status(400).json({
+//         message: "cityCode, checkInDate, and checkOutDate are required",
+//         results: []
+//       });
+//     }
+
+//     const token = await getAmadeusToken();
+
+//     // --- Step 1: get hotels (hotelIds) for city ---
+//     const listResp = await fetch(
+//       `https://test.api.amadeus.com/v1/reference-data/locations/hotels/by-city?cityCode=${encodeURIComponent(
+//         cityCode
+//       )}`,
+//       { headers: { Authorization: `Bearer ${token}` } }
+//     );
+//     const listJson = await listResp.json();
+//     const hotelsList = Array.isArray(listJson?.data) ? listJson.data : [];
+
+//     if (hotelsList.length === 0) {
+//       return res.json({ message: "No hotels found for city", results: [] });
+//     }
+
+//     // Helper to chunk hotelIds (avoid very long URLs)
+//     const chunk = (arr, size) =>
+//       arr.reduce((acc, _, i) => (i % size ? acc : [...acc, arr.slice(i, i + size)]), []);
+
+//     const hotelIds = hotelsList.map(h => h.hotelId);
+//     const hotelIdBatches = chunk(hotelIds, 15); // 10–20 is safe
+
+//     // --- Step 2: for each batch, call offers endpoint ---
+//     const offersResults = [];
+//     for (const batch of hotelIdBatches) {
+//       const url = new URL("https://test.api.amadeus.com/v3/shopping/hotel-offers");
+//       url.searchParams.append("hotelIds", batch.join(","));
+//       url.searchParams.append("checkInDate", checkInDate);
+//       url.searchParams.append("checkOutDate", checkOutDate);
+//       url.searchParams.append("adults", String(adults));
+//       url.searchParams.append("currency", "USD");
+
+//       const offersResp = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+//       const offersJson = await offersResp.json();
+//       if (Array.isArray(offersJson?.data)) offersResults.push(...offersJson.data);
+//     }
+
+//     // Index basic hotel info by id (for city/name)
+//     const hotelInfoById = hotelsList.reduce((m, h) => {
+//       m[h.hotelId] = {
+//         name: h.name,
+//         cityName: h?.address?.cityName || "",
+//         iataCode: h.iataCode,
+//         geoCode: h.geoCode
+//       };
+//       return m;
+//     }, {});
+
+//     // Helpers to build vendor deep links (redirect targets)
+//     const buildBookingDeeplink = (hotelName, cityName) => {
+//       const aid = process.env.BOOKING_AID || "";
+//       const base = "https://www.booking.com/searchresults.html";
+//       const params = new URLSearchParams({
+//         aid,
+//         ss: `${hotelName} ${cityName}`.trim(),
+//         checkin: checkInDate,
+//         checkout: checkOutDate,
+//         group_adults: String(adults),
+//         no_rooms: "1"
+//       });
+//       return `${base}?${params.toString()}`;
+//     };
+
+//     const buildAgodaDeeplink = (hotelName, cityName) => {
+//       const cid = process.env.AGODA_CID || "";
+//       const base = "https://www.agoda.com/search";
+//       const params = new URLSearchParams({
+//         cid,
+//         checkIn: checkInDate,
+//         checkOut: checkOutDate,
+//         rooms: "1",
+//         adults: String(adults),
+//         text: hotelName,
+//         city: cityName
+//       });
+//       return `${base}?${params.toString()}`;
+//     };
+
+//     const buildHotelsComDeeplink = (hotelName, cityName) => {
+//       const base = "https://www.hotels.com/Search.do";
+//       const params = new URLSearchParams({
+//         destination: `${hotelName} ${cityName}`.trim(),
+//         "q-check-in": checkInDate,
+//         "q-check-out": checkOutDate,
+//         "q-rooms": "1",
+//         "q-room-0-adults": String(adults)
+//       });
+//       return `${base}?${params.toString()}`;
+//     };
+
+//     // Normalize results
+//     const normalized = offersResults.map(item => {
+//       const h = item.hotel || {};
+//       const firstOffer = Array.isArray(item.offers) ? item.offers[0] : null;
+//       const hotelId = h.hotelId;
+//       const info = hotelInfoById[hotelId] || {};
+//       const hotelName = h.name || info.name || "";
+//       const cityName = info.cityName || h.cityCode || "";
+
+//       const total = firstOffer?.price?.total || null;
+//       const currency = firstOffer?.price?.currency || "USD";
+
+//       return {
+//         hotelId,
+//         name: hotelName,
+//         city: cityName,
+//         coordinates: h.latitude && h.longitude ? { lat: h.latitude, lng: h.longitude } : info.geoCode,
+//         source: "Amadeus",
+//         // what you show in your UI
+//         price: total ? { amount: total, currency } : null,
+//         checkInDate: firstOffer?.checkInDate || null,
+//         checkOutDate: firstOffer?.checkOutDate || null,
+//         room: firstOffer?.roomInformation?.typeEstimated || firstOffer?.room?.typeEstimated || null,
+//         // vendor redirects (open in new tab)
+//         vendorLinks: [
+//           { vendor: "Booking.com", url: buildBookingDeeplink(hotelName, cityName) },
+//           { vendor: "Agoda",      url: buildAgodaDeeplink(hotelName, cityName) },
+//           { vendor: "Hotels.com", url: buildHotelsComDeeplink(hotelName, cityName) }
+//         ],
+//         // keep the Amadeus offer id if you ever want to support in-app booking later
+//         amadeus: {
+//           offerId: firstOffer?.id || null,
+//           offerSelf: firstOffer?.self || null
+//         }
+//       };
+//     });
+
+//     // You’ll often get fewer items than requested hotelIds (no availability)
+//     return res.json({
+//       meta: {
+//         cityCode,
+//         checkInDate,
+//         checkOutDate,
+//         adults: String(adults),
+//         returned: normalized.length
+//       },
+//       results: normalized
+//     });
+//   } catch (error) {
+//     console.error("Meta hotel search error:", error);
+//     res.status(500).json({ message: "Server error", error: error.message, results: [] });
+//   }
+// });
+
+app.get("/api/meta/hotels/search", async (req, res) => {
+  try {
+    const {
+      cityCode,
+      checkInDate,
+      checkOutDate,
+      adults = "1",
+      pageSize = "20",
+      pageNumber = "1",
+      priceRange,
+    } = req.query as {
+      cityCode?: string;
+      checkInDate?: string;
+      checkOutDate?: string;
+      adults?: string;
+      pageSize?: string;
+      pageNumber?: string;
+      priceRange?: string;
+    };
+
+    // Validate query parameters
+    if (!cityCode || !checkInDate || !checkOutDate) {
+      return res.status(400).json({
+        message: "cityCode, checkInDate, and checkOutDate are required",
+        results: [],
+      });
+    }
+
+    const pageSizeNum = parseInt(pageSize, 10);
+    const pageNumberNum = parseInt(pageNumber, 10);
+    if (isNaN(pageSizeNum) || isNaN(pageNumberNum) || pageSizeNum < 1 || pageNumberNum < 1) {
+      return res.status(400).json({
+        message: "Invalid pageSize or pageNumber",
+        results: [],
+      });
+    }
+
+    // Define price ranges
+    const priceRanges = {
+      budget: { min: 0, max: 150 },
+      mid: { min: 151, max: 300 },
+      luxury: { min: 301, max: Infinity },
+    };
+
+    // Check cache
+    const cacheKey = `hotels:${cityCode}:${checkInDate}:${checkOutDate}:${adults}:${priceRange || "all"}:${pageSize}:${pageNumber}`;
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      console.log("Cache hit for", cacheKey);
+      res.set("Cache-Control", "public, max-age=3600");
+      return res.json(cached);
+    }
+
+    const token = await getAmadeusToken();
+
+    // Step 1: Get hotels (hotelIds) for city
+    const start = Date.now();
+    const listResp = await fetch(
+      `https://test.api.amadeus.com/v1/reference-data/locations/hotels/by-city?cityCode=${encodeURIComponent(cityCode)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        // @ts-ignore: node-fetch supports timeout in newer versions
+        timeout: 5000, // 5-second timeout
+      }
+    );
+    console.log(`Hotel list fetch took ${Date.now() - start}ms`);
+
+    if (!listResp.ok) {
+      throw new Error(`Hotel list API error: ${listResp.status} ${listResp.statusText}`);
+    }
+
+    const listJson = await listResp.json();
+    const hotelsList = Array.isArray(listJson?.data) ? listJson.data : [];
+    if (hotelsList.length === 0) {
+      return res.json({ message: "No hotels found for city", results: [] });
+    }
+
+    // Paginate hotel IDs
+    const startIndex = (pageNumberNum - 1) * pageSizeNum;
+    const hotelIds = hotelsList.map((h: any) => h.hotelId).slice(startIndex, startIndex + pageSizeNum);
+    if (hotelIds.length === 0) {
+      return res.json({ message: "No more hotels available", results: [] });
+    }
+
+    // Chunk hotelIds (avoid long URLs)
+    const chunk = (arr: string[], size: number) =>
+      arr.reduce(
+        (acc: string[][], _, i) => (i % size ? acc : [...acc, arr.slice(i, i + size)]),
+        []
+      );
+    const hotelIdBatches = chunk(hotelIds, 10); // Reduced batch size
+
+    // Step 2: Fetch hotel offers in parallel
+    const offersPromises = hotelIdBatches.map(async (batch: string[]) => {
+      const url = new URL("https://test.api.amadeus.com/v3/shopping/hotel-offers");
+      url.searchParams.append("hotelIds", batch.join(","));
+      url.searchParams.append("checkInDate", checkInDate);
+      url.searchParams.append("checkOutDate", checkOutDate);
+      url.searchParams.append("adults", String(adults));
+      url.searchParams.append("currency", "USD");
+
+      const startBatch = Date.now();
+      const offersResp = await fetchWithRetry(url.toString(), {
+        headers: { Authorization: `Bearer ${token}` },
+        // @ts-ignore
+        timeout: 5000, // 5-second timeout
+      });
+      console.log(`Hotel offers batch fetch took ${Date.now() - startBatch}ms`);
+
+      if (!offersResp.ok) {
+        console.error(`Offers API error: ${offersResp.status} ${offersResp.statusText}`);
+        return []; // Continue with other batches
+      }
+
+      const offersJson = await offersResp.json();
+      return Array.isArray(offersJson?.data) ? offersJson.data : [];
+    });
+
+    const offersResults = (await Promise.all(offersPromises)).flat();
+
+    // Index basic hotel info by id
+    const hotelInfoById = hotelsList.reduce((m: any, h: any) => {
+      m[h.hotelId] = {
+        name: h.name,
+        cityName: h?.address?.cityName || "",
+        iataCode: h.iataCode,
+        geoCode: h.geoCode,
+      };
+      return m;
+    }, {});
+
+    // Vendor deep link helpers
+    const buildBookingDeeplink = (hotelName: string, cityName: string) => {
+      const aid = process.env.BOOKING_AID || "";
+      const base = "https://www.booking.com/searchresults.html";
+      const params = new URLSearchParams({
+        aid,
+        ss: `${hotelName} ${cityName}`.trim(),
+        checkin: checkInDate!,
+        checkout: checkOutDate!,
+        group_adults: String(adults),
+        no_rooms: "1",
+      });
+      return `${base}?${params.toString()}`;
+    };
+
+    const buildAgodaDeeplink = (hotelName: string, cityName: string) => {
+      const cid = process.env.AGODA_CID || "";
+      const base = "https://www.agoda.com/search";
+      const params = new URLSearchParams({
+        cid,
+        checkIn: checkInDate!,
+        checkOut: checkOutDate!,
+        rooms: "1",
+        adults: String(adults),
+        text: hotelName,
+        city: cityName,
+      });
+      return `${base}?${params.toString()}`;
+    };
+
+    const buildHotelsComDeeplink = (hotelName: string, cityName: string) => {
+      const base = "https://www.hotels.com/Search.do";
+      const params = new URLSearchParams({
+        destination: `${hotelName} ${cityName}`.trim(),
+        "q-check-in": checkInDate!,
+        "q-check-out": checkOutDate!,
+        "q-rooms": "1",
+        "q-room-0-adults": String(adults),
+      });
+      return `${base}?${params.toString()}`;
+    };
+
+    // Normalize and filter results
+    const normalized = offersResults
+      .map((item: any) => {
+        const h = item.hotel || {};
+        const firstOffer = Array.isArray(item.offers) ? item.offers[0] : null;
+        const hotelId = h.hotelId;
+        const info = hotelInfoById[hotelId] || {};
+        const hotelName = h.name || info.name || "";
+        const cityName = info.cityName || h.cityCode || "";
+        const total = firstOffer?.price?.total || null;
+        const currency = firstOffer?.price?.currency || "USD";
+
+        // Apply price range filter
+        if (priceRange && total) {
+          const price = parseFloat(total);
+          const range = priceRanges[priceRange as keyof typeof priceRanges];
+          if (!range || price < range.min || price > range.max) {
+            return null;
           }
-        } catch (aviationApiError) {
-          console.error('Aviation API flight search error:', aviationApiError);
-          // Continue to return empty results
         }
 
-        // Fallback if all API attempts were made but no flights were found
-        console.log('All flight data sources tried, but no flights found. Using generated sample flight data.');
-        
-        // Use generated sample flight data instead of returning empty results
-        try {
-          // Use the imported generateSampleFlights function
-          const sampleFlights = generateSampleFlights(
-            fromCode, 
-            toCode, 
-            flightDate,
-            8  // Generate 8 sample flights
-          );
-          
-          console.log(`Generated ${sampleFlights.length} sample flights for demonstration`);
-          return res.json(sampleFlights);
-        } catch (generateError) {
-          console.error('Error generating sample flights:', generateError);
-          
-          // In case of generation error, return the standard empty response
-          const rapidApiKeyAvailable = process.env.RAPID_API_KEY ? true : false;
-          const aviationApiKeyAvailable = process.env.AVIATION_API_KEY ? true : false;
-          
-          return res.json({
-            flights: [],
-            error: true,
-            message: 'No flights available for this route',
-            apiStatus: {
-              rapidApi: rapidApiKeyAvailable ? 'Endpoint returned no results' : 'API key not configured',
-              aviationStack: aviationApiKeyAvailable ? 'Free tier limitations for flight search' : 'API key not configured'
-            }
-          });
-        }
-      } catch (apiError) {
-        console.error('All flight search APIs failed:', apiError);
-        // Return informative error
-        return res.status(503).json({
-          message: 'Unable to fetch flight data at this time. Please try again later.',
-          error: process.env.NODE_ENV === 'development' ? apiError.message : undefined,
-          flights: []
-        });
-      }
-    } catch (error) {
-      console.error('Flight search error:', error);
-      res.status(500).json({
-        message: error instanceof Error ? error.message : 'Failed to search flights',
+        return {
+          hotelId,
+          name: hotelName,
+          city: cityName,
+          coordinates: h.latitude && h.longitude ? { lat: h.latitude, lng: h.longitude } : info.geoCode,
+          source: "Amadeus",
+          price: total ? { amount: total, currency } : null,
+          checkInDate: firstOffer?.checkInDate || null,
+          checkOutDate: firstOffer?.checkOutDate || null,
+          room: firstOffer?.roomInformation?.typeEstimated || firstOffer?.room?.typeEstimated || null,
+          vendorLinks: [
+            { vendor: "Booking.com", url: buildBookingDeeplink(hotelName, cityName) },
+            { vendor: "Agoda", url: buildAgodaDeeplink(hotelName, cityName) },
+            { vendor: "Hotels.com", url: buildHotelsComDeeplink(hotelName, cityName) },
+          ],
+          amadeus: {
+            offerId: firstOffer?.id || null,
+            offerSelf: firstOffer?.self || null,
+          },
+        };
+      })
+      .filter((item: any) => item !== null);
+
+    const response = {
+      meta: {
+        cityCode,
+        checkInDate,
+        checkOutDate,
+        adults: String(adults),
+        returned: normalized.length,
+        totalAvailable: hotelsList.length,
+      },
+      results: normalized,
+    };
+
+    // Cache response
+    cache.set(cacheKey, response);
+    console.log("Cache set for", cacheKey);
+
+    // Set cache headers for browser
+    res.set("Cache-Control", "public, max-age=3600");
+    return res.json(response);
+  } catch (error: any) {
+    console.error("Meta hotel search error:", error.message, error.stack);
+    return res.status(500).json({
+      message: "Server error",
+      error: error.message,
+      results: [],
+    });
+  }
+});
+
+app.get("/api/flights/search", async (req, res) => {
+  try {
+    const { origin, destination, date, passengers, return_date, from, to } = req.query;
+    const originCode = origin || from;
+    const destinationCode = destination || to;
+
+    if (!originCode || !destinationCode || !date) {
+      return res.status(400).json({
+        message: "Origin, destination, and date are required parameters",
         flights: []
       });
     }
-  });
 
+    console.log("Searching flights with params:", {
+      origin: originCode,
+      destination: destinationCode,
+      date,
+      return_date,
+      passengers
+    });
+
+    const token = await getAmadeusToken();
+
+    console.log(" === token from amadeus === ", token);
+
+    const apiUrl = new URL("https://test.api.amadeus.com/v2/shopping/flight-offers");
+    apiUrl.searchParams.append("originLocationCode", originCode);
+    apiUrl.searchParams.append("destinationLocationCode", destinationCode);
+    apiUrl.searchParams.append("departureDate", date);
+    if (return_date) apiUrl.searchParams.append("returnDate", return_date);
+    apiUrl.searchParams.append("adults", passengers || "1");
+    apiUrl.searchParams.append("travelClass", "ECONOMY");
+    apiUrl.searchParams.append("nonStop", "false");
+    apiUrl.searchParams.append("currencyCode", "USD");
+    apiUrl.searchParams.append("max", "20");
+
+    const response = await fetch(apiUrl, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+
+    const flights = await response.json();
+    console.log("====== flights data =====", flights);
+    return res.json(flights);
+
+  } catch (error) {
+    console.error("Flight search error:", error);
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+});
+
+
+app.get('/api/flights/cheapest-dates', async (req, res) => {
+  const { from, to, departureDate, passengers, cabin_class } = req.query;
+
+if (!from || !to || !departureDate || !passengers || !cabin_class) {
+    return res.status(400).json({ error: 'Missing required parameters' });
+  }
+  
+  try {
+    const token = await getAmadeusToken();
+    const response = await axios.get(`https://test.api.amadeus.com/v2/shopping/flight-dates`, {
+      params: {
+        origin: from,
+        destination: to,
+        departureDate: departureDate, // YYYY-MM-01 for the month
+        oneWay: true,
+        viewBy: 'DATE',
+        adults: passengers,
+        travelClass: cabin_class.toUpperCase(),
+      },
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    
+    // Transform response to match frontend expectations
+    const results = response.data.data.map(item => ({
+      date: item.departureDate,
+      price: parseFloat(item.price.total) || null,
+    })).filter(result => result.price !== null);
+    
+    res.json({ data: results });
+  } catch (error) {
+    console.error('Cheapest dates error:', error.response?.data || error.message);
+    res.status(500).json({ error: 'Failed to fetch cheapest dates' });
+  }
+
+});
+
+  
   // Helper function to calculate flight duration
   function calculateDuration(departure: Date, arrival: Date): string {
     const durationMs = arrival.getTime() - departure.getTime();
@@ -3698,6 +4491,26 @@ app.post("/api/preferences", async (req: any, res: any) => {
   } catch (error) {
     console.error("Error saving preferences:", error);
     res.status(500).json({ message: "Failed to save preferences" });
+  }
+});
+
+
+
+app.get("/api/list/airports", async (req, res) => {
+
+  console.log("=== calling airports api ====");
+  try {
+    // Query the airports table
+    const allAirports = await db.select().from(airports).execute();
+
+    // console.log("=== airports data ===", allAirports);
+    
+    // Return the results as JSON
+    res.status(200).json(allAirports);
+
+  } catch (error) {
+    console.error("Error fetching airports:", error);
+    res.status(500).json({ error: "Internal server error" });
   }
 });
 

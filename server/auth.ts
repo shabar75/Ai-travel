@@ -5,6 +5,8 @@ import { Strategy as LocalStrategy } from "passport-local";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
+import { generateSampleVendors } from "../shared/mockData";
+
 import { storage } from "./storage";
 import { User as SelectUser, User } from "@shared/schema";
 import { google } from 'googleapis';
@@ -93,51 +95,51 @@ export async function setupAuth(app: Express) {
 
   try {
     // Create or update test users
-    const testUsers = [
-      { username: 'test123', password: 'test123', display_name: 'Test User 1', email: 'test@example.com' },
-      { username: 'test456', password: 'test456', display_name: 'Test User 2', email: 'test456@example.com' }
-    ];
+    // const testUsers = [
+    //   { username: 'test123', password: 'test123', display_name: 'Test User 1', email: 'test@example.com' },
+    //   { username: 'test456', password: 'test456', display_name: 'Test User 2', email: 'test456@example.com' }
+    // ];
 
-    for (const testUser of testUsers) {
-      let user = await storage.getUserByUsername(testUser.username);
+    // for (const testUser of testUsers) {
+    //   let user = await storage.getUserByUsername(testUser.username);
 
-      if (!user) {
-        console.log('Creating test user account:', testUser.username);
-        const hashedPassword = await hashPassword(testUser.password);
-        user = await storage.createUser({
-          username: testUser.username,
-          password: hashedPassword,
-          display_name: testUser.display_name,
-          email: testUser.email,
-          phone_verified: true,
-          preferences: {
-            theme: 'light',
-            currency: 'USD',
-            language: 'en'
-          }
-        });
-        console.log('Test user created successfully:', user.id);
-      } else {
-        console.log('Updating existing test user password');
-        const hashedPassword = await hashPassword(testUser.password);
-        console.log('Generated hash for password update:', hashedPassword.substring(0, 15) + '...');
-        await storage.updateUserPassword(user.id, hashedPassword);
+    //   if (!user) {
+    //     console.log('Creating test user account:', testUser.username);
+    //     const hashedPassword = await hashPassword(testUser.password);
+    //     user = await storage.createUser({
+    //       username: testUser.username,
+    //       password: hashedPassword,
+    //       display_name: testUser.display_name,
+    //       email: testUser.email,
+    //       phone_verified: true,
+    //       preferences: {
+    //         theme: 'light',
+    //         currency: 'USD',
+    //         language: 'en'
+    //       }
+    //     });
+    //     console.log('Test user created successfully:', user.id);
+    //   } else {
+    //     console.log('Updating existing test user password');
+    //     const hashedPassword = await hashPassword(testUser.password);
+    //     console.log('Generated hash for password update:', hashedPassword.substring(0, 15) + '...');
+    //     await storage.updateUserPassword(user.id, hashedPassword);
         
-        // Verify the password update was successful
-        const updatedUser = await storage.getUser(user.id);
-        if (updatedUser) {
-          console.log('Updated user password format check:', 
-            updatedUser.password.includes('.') ? 'valid format' : 'invalid format',
-            'length:', updatedUser.password.length);
+    //     // Verify the password update was successful
+    //     const updatedUser = await storage.getUser(user.id);
+    //     if (updatedUser) {
+    //       console.log('Updated user password format check:', 
+    //         updatedUser.password.includes('.') ? 'valid format' : 'invalid format',
+    //         'length:', updatedUser.password.length);
             
-          // Test if the password works with our compare function
-          const passwordWorks = await comparePasswords(testUser.password, updatedUser.password);
-          console.log('Password verify test after update:', passwordWorks ? 'SUCCESS' : 'FAILED');
-        }
+    //       // Test if the password works with our compare function
+    //       const passwordWorks = await comparePasswords(testUser.password, updatedUser.password);
+    //       console.log('Password verify test after update:', passwordWorks ? 'SUCCESS' : 'FAILED');
+    //     }
         
-        console.log('Test user password updated successfully');
-      }
-    }
+    //     console.log('Test user password updated successfully');
+    //   }
+    // }
 
     // Basic session configuration first
     app.use(session({
@@ -537,6 +539,35 @@ app.get('/api/contacts', async (req, res) => {
     res.status(500).json({ message: 'Failed to fetch contacts' });
   }
 });
+
+//to list down vendors for the selected flight id
+   app.get('/api/vendors/:id', (req, res) => {
+      //todo: integrate with api's to list out the vendors
+
+      //generating list of vendors from sample data
+    const flightVendors = generateSampleVendors(req.params.id);
+    if (flightVendors) {
+      console.log(`Generated ${flightVendors.length} sample flight vendors for demonstration`);
+      res.json({ flightVendors });
+    } else {
+      res.status(404).json({ error: 'Flight vendors not found' });
+    }
+
+  });
+
+//to list down vendors for the selected flight id
+   app.get('/api/airports', (req, res) => {
+
+      //generating list of vendors from sample data
+    const flightVendors = generateSampleVendors(req.params.id);
+    if (flightVendors) {
+      console.log(`Generated ${flightVendors.length} sample flight vendors for demonstration`);
+      res.json({ flightVendors });
+    } else {
+      res.status(404).json({ error: 'Flight vendors not found' });
+    }
+
+  });
 
 // // DELETE /api/contacts/:id
 // router.delete('/contacts/:id', verifyUser, async (req, res) => {

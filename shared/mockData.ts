@@ -18,7 +18,8 @@ const cities = {
   "CCU": "Kolkata",
   "HYD": "Hyderabad",
   "SXR": "Srinagar",
-  "GOI": "Goa"
+  "GOI": "Goa",
+  "ORD": "Chicago"
 };
 
 const airlines = ["Air India", "IndiGo", "SpiceJet", "Vistara", "Emirates", "Qatar Airways", "American Airlines", "United Airlines", "Delta Air Lines", "British Airways"];
@@ -51,6 +52,7 @@ export function generateSampleFlights(origin: string, destination: string, date:
   
   // Base distance calculation (for pricing)
   const basePrice = 75 + (Math.random() * 150);
+
   
   for (let i = 0; i < count; i++) {
     // Create different departure times throughout the day
@@ -95,6 +97,10 @@ export function generateSampleFlights(origin: string, destination: string, date:
       to: destination,
       departureAirport: originAirport,
       arrivalAirport: destinationAirport,
+        // ✅ Add city names here
+      departureCity: origin,
+      arrivalCity: destination,
+      
       departure: depTime.toISOString(),
       arrival: arrTime.toISOString(),
       duration: `${durationHours}h ${durationMinutes}m`,
@@ -108,6 +114,48 @@ export function generateSampleFlights(origin: string, destination: string, date:
   
   return flights;
 }
+
+//generating sample vendors for the flight selected
+export function generateSampleVendors(flightId: string, count: number = 10): { id: string; name: string; price: number; bookingUrl: string; rating: number }[] {
+  const vendors = [];
+  const basePrice = 250 + (Math.random() * 100); // Base price range between $250 and $350
+
+  for (let i = 0; i < count; i++) {
+    // Generate a unique vendor name with a random suffix
+    const vendorBaseNames = ["Goibibo", "Cleartrip", "BudgetTicket", "Tripify", "Yatra", "MakeMyTrip", "Expedia", "Skyscanner", "Kayak", "Travelocity"];
+    const vendorName = vendorBaseNames[i % vendorBaseNames.length];
+    const vendorSuffix = Math.floor(Math.random() * 100).toString().padStart(2, '0');
+    const fullVendorName = `${vendorName}${i < vendorBaseNames.length ? '' : `-${vendorSuffix}`}`;
+
+    // Generate price with slight variation based on index (simulating different offers)
+    const priceVariation = 1 + ((i % 5) * 0.05); // 0% to 20% variation
+    const price = Math.round(basePrice * priceVariation).toFixed(2);
+
+    // Generate a unique ID for each vendor
+    const vendorId = `${fullVendorName.toLowerCase().replace(/ /g, '-')}-${flightId}`;
+
+    // Generate a booking URL with the flightId
+    const domain = fullVendorName.toLowerCase().replace(/ /g, '');
+    const bookingUrl = `https://www.${domain}.com/flight/${flightId}`;
+
+    // Generate a rating between 3.5 and 4.5 with 0.1 increments
+    const ratingBase = 3.5 + (Math.floor(i / 2) * 0.1);
+    const ratingVariation = Math.random() * 0.1;
+    const rating = Number((ratingBase + ratingVariation).toFixed(1));
+
+    vendors.push({
+      id: vendorId,
+      name: fullVendorName,
+      price: Number(price),
+      bookingUrl: bookingUrl,
+      rating: rating,
+    });
+  }
+
+  // Sort vendors by price in ascending order
+  return vendors.sort((a, b) => a.price - b.price);
+}
+
 
 export function generateHotels(count: number): HotelBooking[] {
   return Array(count).fill(null).map(() => {
