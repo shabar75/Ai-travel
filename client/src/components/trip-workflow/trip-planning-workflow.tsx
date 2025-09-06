@@ -1,3 +1,5 @@
+'use client';
+
 import React, { useState } from 'react';
 import axios from 'axios';
 import { useQuery, useMutation } from '@tanstack/react-query';
@@ -14,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { TripPlanView } from '@/components/ui/trip-plan-view';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { CalendarIcon, CheckCircle, Loader2, MapPin, Plane, Calendar as CalendarIcon2, Clock, Briefcase, User, Users, Heart, Trash2 } from 'lucide-react';
+import { CalendarIcon, CheckCircle, Loader2, MapPin, Plane, Calendar as CalendarIcon2, Clock, Briefcase, User, Users, Heart, Trash2, Settings, Link } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, addDays, isAfter, isBefore, isEqual } from 'date-fns';
 import { TripPlan, Activity } from '@/shared/schema';
@@ -60,13 +62,20 @@ export function TripPlanningWorkflow() {
   });
   const [tripPlan, setTripPlan] = useState<TripPlan | null>(null);
 
-  // Function to handle destination selection
-const handleDestinationSelect = (location: Location | null) => {
-  setFormData({
-    ...formData,
-    destination: location ? `${location.name}, ${location.country}` : '',
+  // Load profile (toggle card based on saved prefs)
+  const { data: userProfile } = useQuery({
+    queryKey: ['/api/users/profile'],
+    retry: false,
   });
-};
+  const hasUserPreferences = !!(userProfile as any)?.preferences;
+
+  // Function to handle destination selection
+  const handleDestinationSelect = (location: Location | null) => {
+    setFormData({
+      ...formData,
+      destination: location ? `${location.name}, ${location.country}` : '',
+    });
+  };
 
   // Function to handle travel prompt input
   const handleTravelPromptChange = (travelPrompt: string) => {
@@ -309,6 +318,66 @@ const handleDestinationSelect = (location: Location | null) => {
 
   return (
     <div className="w-full max-w-3xl mx-auto">
+      {/* AI Preferences Active (BLUE) */}
+      {hasUserPreferences && (
+        <Card className="bg-gradient-to-r from-blue-500 to-blue-600 border-blue-600 text-white mb-6">
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="p-2 bg-white/20 rounded-full">
+                  <Settings className="h-5 w-5 text-white" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-white">AI Preferences Active</h3>
+                  <p className="text-sm text-blue-50">
+                    Your saved preferences will be used to personalize this trip plan
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => (window.location.href = '/ai-user-preferences')}
+                className="border-white/40 text-white hover:bg-white/10"
+              >
+                <Link className="h-4 w-4 mr-2" />
+                Manage Preferences
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* No Preferences Notice (Amber) */}
+      {!hasUserPreferences && (
+        <Card className="bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200 mb-6">
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="p-2 bg-amber-100 rounded-full">
+                  <Heart className="h-5 w-5 text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-amber-900">Set Your AI Preferences</h3>
+                  <p className="text-sm text-amber-700">
+                    Save your preferences for personalized travel recommendations
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => (window.location.href = '/preferences')}
+                className="border-amber-200 text-amber-700 hover:bg-amber-50"
+              >
+                <Settings className="h-4 w-4 mr-2" />
+                Set Preferences
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Progress Indicator */}
       <div className="mb-6">
         <div className="flex items-center justify-between">

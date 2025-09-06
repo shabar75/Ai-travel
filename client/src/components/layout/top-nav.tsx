@@ -48,10 +48,8 @@ export function TopNav() {
     { icon: Hotel, label: 'Hotels', href: '/hotels' },
     { icon: Car, label: 'Rides', href: '/rides' },
     { icon: Utensils, label: 'Dining', href: '/dining' },
-    // { icon: Map, label: 'Destination Guide', href: '/destinations/explore', isNew: true },
     { icon: BookMarked, label: 'Trip Planner', href: '/trip-planner/complete' },
     { icon: Sparkles, label: 'Inspiration', href: '/inspiration' },
-    // { icon: Headphones, label: 'Soundtrack', href: '/soundtrack' },
     { icon: MessageSquare, label: 'Chat', href: '/chatbot' },
   ];
 
@@ -139,18 +137,27 @@ export function TopNav() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
-              <DropdownMenuItem>
-                <User className="mr-2 h-4 w-4" />
+
+              {/* ✅ Fixed Profile navigation */}
+              <DropdownMenuItem asChild>
                 <Link href="/profile">
-                  <a>Profile</a>
+                  <a className="flex items-center">
+                    <User className="mr-2 h-4 w-4" />
+                    Profile
+                  </a>
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Settings className="mr-2 h-4 w-4" />
+
+              {/* ✅ Fixed Settings navigation */}
+              <DropdownMenuItem asChild>
                 <Link href="/profile/preferences">
-                  <a>Settings</a>
+                  <a className="flex items-center">
+                    <Settings className="mr-2 h-4 w-4" />
+                    Settings
+                  </a>
                 </Link>
               </DropdownMenuItem>
+
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => logoutMutation.mutate()}
